@@ -223,7 +223,7 @@ RUN sessionboxer-payload-manifest codex ${CODEX_ACP_VERSION}
 # (installation id, logs, credentials) under ~/.local/share/devin as before. auto_update is off
 # (devin-config.json) so a Sandbox runs the version the image was built with.
 FROM toolchain AS agent-devin
-ARG DEVIN_CLI_VERSION=3000.10.27
+ARG DEVIN_CLI_VERSION=3000.14.30821
 USER agent
 RUN export HOME=/home/agent PATH="/home/agent/.local/bin:$PATH" \
     && curl -fsSL https://static.devin.ai/cli/${DEVIN_CLI_VERSION}/setup.sh -o /tmp/devin-setup.sh \

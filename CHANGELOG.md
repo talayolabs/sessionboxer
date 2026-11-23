@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Sandbox: Devin CLI 3000.14.30821. `npm run build:image` failed with `curl: (22) ... 403` because Devin took the 3000.10.27 installer down; macOS bases show **Reprovision**, Windows bases pick it up on their next provisioning.
+
 ## 1.8.0 — 2026-11-02
 
 Install: `npx sessionboxer@1.8.0 serve`, the installers on the release, `docker compose up`, or

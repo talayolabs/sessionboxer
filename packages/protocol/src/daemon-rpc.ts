@@ -60,6 +60,7 @@ export const DAEMON_METHODS = {
   recordingPrefsSet: "_sessionboxer/recording-prefs/set",
   sessionFork: "_sessionboxer/session/fork",
   sessionSwitch: "_sessionboxer/session/switch",
+  sessionNew: "_sessionboxer/session/new",
   cancel: "_sessionboxer/cancel",
   status: "_sessionboxer/status",
   event: "_sessionboxer/event",
@@ -526,6 +527,8 @@ export type DaemonSessionForkParams = z.infer<typeof DaemonSessionForkParams>;
 
 export const DaemonSessionForkResult = z.object({ acpSessionId: z.string(), method: BranchMethod });
 export type DaemonSessionForkResult = z.infer<typeof DaemonSessionForkResult>;
+
+/** `sessionNew` (no params) answers with a `DaemonSessionForkResult` of method `new`: an empty ACP session, now the Agent's. */
 
 /** Makes `acpSessionId` the Agent's session (restarting it with `session/load`); fails while a turn is active. */
 export const DaemonSessionSwitchParams = z.object({ acpSessionId: z.string().min(1) });

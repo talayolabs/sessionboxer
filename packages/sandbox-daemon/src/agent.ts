@@ -932,18 +932,8 @@ export class AgentManager {
    * up to `messageId` via its JetBrains `_meta`, whole history when `null`), otherwise a
    * fresh session primed with `replay`. Prompts are refused meanwhile.
    */
-  async forkSession(params: DaemonSessionForkParams): Promise<DaemonSessionForkResult> {
-    if (this.turnActive) throw new DaemonError("conflict", "a turn is already active");
-    if (this.branching) throw new DaemonError("conflict", "another branch operation is in progress");
-    this.branching = true;
-    try {
-      await this.mcpApplyChain.catch(() => undefined);
-      await this.modelApplyChain.catch(() => undefined);
-      await this.ensureStarted();
-      const conn = this.conn;
-      const from = this.acpSessionId;
-      if (!conn || !from) throw new DaemonError("not_found", "agent not ready");
-      const mcpServers = this.acpMcpServers(this.mcpServers ?? []);
+  forkSession(params: DaemonSessionForkParams): Promise<DaemonSessionForkResult> {
+    return this.branchOperation(async (conn, from, mcpServers) => {
       this.replaying = true;
       try {
         if (this.canFork) {
@@ -984,6 +974,33 @@ export class AgentManager {
       } finally {
         this.replaying = false;
       }
+    });
+  }
+
+  /** Starts the conversation over on an empty ACP session (instructions go with its first prompt), which becomes the Agent's session. */
+  newSession(): Promise<DaemonSessionForkResult> {
+    return this.branchOperation(async (conn, _from, mcpServers) => {
+      const created = await this.newSessionWithRetry(conn, { cwd: this.cfg.cwd, mcpServers, ...this.systemPromptMeta() });
+      await this.adoptSession(conn, created.sessionId, created.modes, sessionOptions(created));
+      this.writeState({ acpSessionId: created.sessionId, freshSessionIds: [...this.freshSessionIds(), created.sessionId] });
+      this.cfg.log(`started empty ACP session ${created.sessionId}`);
+      return { acpSessionId: created.sessionId, method: "new" };
+    });
+  }
+
+  /** Runs a branch operation on the started Agent's connection and current session; refused during a turn or another one. */
+  private async branchOperation<T>(op: (conn: ClientConnection, from: string, mcpServers: McpServer[]) => Promise<T>): Promise<T> {
+    if (this.turnActive) throw new DaemonError("conflict", "a turn is already active");
+    if (this.branching) throw new DaemonError("conflict", "another branch operation is in progress");
+    this.branching = true;
+    try {
+      await this.mcpApplyChain.catch(() => undefined);
+      await this.modelApplyChain.catch(() => undefined);
+      await this.ensureStarted();
+      const conn = this.conn;
+      const from = this.acpSessionId;
+      if (!conn || !from) throw new DaemonError("not_found", "agent not ready");
+      return await op(conn, from, this.acpMcpServers(this.mcpServers ?? []));
     } finally {
       this.branching = false;
       this.events.onStateChange();

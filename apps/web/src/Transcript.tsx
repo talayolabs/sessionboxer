@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { branchScope, PROVIDER_LABELS, type Branch, type E2eRunSummary, type LlmCall, type Snapshot, type ToolCallContent } from "@sessionboxer/protocol";
+import { PROVIDER_LABELS, REVERT_TO_START, type Branch, type E2eRunSummary, type LlmCall, type Snapshot, type ToolCallContent } from "@sessionboxer/protocol";
 import { AgentActionMarker } from "./AgentActions";
+import { BranchDivider, useBranchView, withStartDivider, type BranchActions, type BranchView } from "./BranchDividers";
 import { ApprovalCard } from "./ApprovalCard";
 import { UploadedAttachments } from "./Attachments";
 import { formatCost, formatTokens, type Compaction, type TurnStats } from "./context-model";
@@ -21,102 +22,6 @@ import type { TranscriptItem } from "./transcript-model";
 export interface SnapshotActions {
   onFork: (snapshot: Snapshot) => void;
   onDelete: (snapshot: Snapshot) => void;
-}
-
-export interface BranchActions {
-  onRevert: (seq: number) => void;
-  onSwitch: (branchId: string) => void;
-}
-
-/** Conversation branches as seen from the active one, for the turn dividers. */
-interface BranchView {
-  branches: Branch[];
-  activeBranchId: string;
-  /** Branches that fork off at (branchId, seq) of the visible transcript. */
-  forksAt: (branchId: string, seq: number) => Branch[];
-  /** The ancestor whose own continuation resumes past (branchId, seq), if this is where the active lineage left it. */
-  leftAt: (branchId: string, seq: number) => Branch | null;
-  /** Idle, live Session: branching allowed right now. */
-  canBranch: boolean;
-  busy: boolean;
-}
-
-function useBranchView(branches: Branch[], activeBranchId: string, canBranch: boolean, busy: boolean): BranchView {
-  return useMemo(() => {
-    const scope = branchScope(branches, activeBranchId);
-    return {
-      branches,
-      activeBranchId,
-      forksAt: (branchId, seq) => branches.filter((b) => b.parentId === branchId && b.forkedAtSeq === seq && b.id !== activeBranchId),
-      leftAt: (branchId, seq) => {
-        if (branchId === activeBranchId) return null;
-        const entry = scope.find((s) => s.branchId === branchId);
-        if (!entry || entry.uptoSeq !== seq) return null;
-        return branches.find((b) => b.id === branchId) ?? null;
-      },
-      canBranch,
-      busy,
-    };
-  }, [branches, activeBranchId, canBranch, busy]);
-}
-
-function TurnDivider({
-  item,
-  view,
-  actions,
-}: {
-  item: Extract<TranscriptItem, { kind: "turn_ended" }>;
-  view: BranchView;
-  actions: BranchActions;
-}) {
-  const forks = view.forksAt(item.branchId, item.seq);
-  const left = view.leftAt(item.branchId, item.seq);
-  const disabled = !view.canBranch || view.busy;
-  const why = view.busy ? "Switching branch…" : view.canBranch ? undefined : "Wait for the Agent to finish (needs a running, idle Session)";
-  return (
-    <div className={`turn-divider${item.tail ? " turn-divider-tail" : ""}`} data-branch={item.branchId} data-seq={item.seq}>
-      <span className="turn-divider-line" />
-      <span className="turn-divider-label" title={formatRfc5322(item.ts)}>
-        {item.stopReason === "end_turn" ? "turn ended" : `turn ended (${item.stopReason})`} {formatTime(item.ts)}
-      </span>
-      <TurnStatsLabel stats={item.stats} />
-      {!item.tail && (
-        <button
-          type="button"
-          className="small"
-          disabled={disabled}
-          title={why ?? "Continue the conversation from here; what follows is kept as a branch you can switch back to"}
-          onClick={() => actions.onRevert(item.seq)}
-        >
-          {"\u21B6"} Revert to here
-        </button>
-      )}
-      {left && (
-        <button
-          type="button"
-          className="small"
-          disabled={disabled}
-          title={why ?? `Back to how the conversation went on in "${left.name}"`}
-          onClick={() => actions.onSwitch(left.id)}
-        >
-          {"\u21AA"} Continue on {left.name}
-        </button>
-      )}
-      {forks.map((b) => (
-        <button
-          key={b.id}
-          type="button"
-          className="small"
-          disabled={disabled}
-          title={why ?? `Switch to "${b.name}" (${b.method === "fork" ? "forked" : "replayed"} from this point ${formatTime(b.createdAt)})`}
-          onClick={() => actions.onSwitch(b.id)}
-        >
-          {"\u2387"} {b.name}
-        </button>
-      ))}
-      <span className="turn-divider-line" />
-    </div>
-  );
 }
 
 /** What the turn cost, on its divider: context movement, model calls, tokens in/out, money. */
@@ -481,7 +386,20 @@ function Item({
         </ul>
       );
     case "turn_ended":
-      return <TurnDivider item={item} view={branchView} actions={branchActions} />;
+      return (
+        <BranchDivider point={item} revertSeq={item.seq} view={branchView} actions={branchActions}>
+          <span className="turn-divider-label" title={formatRfc5322(item.ts)}>
+            {item.stopReason === "end_turn" ? "turn ended" : `turn ended (${item.stopReason})`} {formatTime(item.ts)}
+          </span>
+          <TurnStatsLabel stats={item.stats} />
+        </BranchDivider>
+      );
+    case "start":
+      return (
+        <BranchDivider point={item} revertSeq={REVERT_TO_START} view={branchView} actions={branchActions}>
+          <span className="turn-divider-label">start of the conversation</span>
+        </BranchDivider>
+      );
     case "compaction":
       return <CompactionMarker compaction={item.compaction} index={item.index} onInspect={onInspectCompaction} />;
     case "context_report":
@@ -721,7 +639,7 @@ function AgentGroup({
 const FOLLOW_SLACK_PX = 32;
 
 export function Transcript({
-  items,
+  items: built,
   actions,
   branchActions,
   branches,
@@ -762,6 +680,7 @@ export function Transcript({
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const branchView = useBranchView(branches, activeBranchId, canBranch, branchBusy);
+  const items = useMemo(() => withStartDivider(built, branches, activeBranchId), [built, branches, activeBranchId]);
   const rows = useMemo(() => groupRows(items, running), [items, running]);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const toggleGroup = (key: string) =>
@@ -849,7 +768,7 @@ export function Transcript({
   return (
     <div className="transcript" ref={root} onScroll={onScroll}>
       <div className="transcript-items" ref={list}>
-        {items.length === 0 && <div className="empty">No messages yet. Send a prompt below.</div>}
+        {!items.some((i) => i.kind === "user" || i.kind === "e2e_prompt" || i.kind === "handoff_request") && <div className="empty">No messages yet. Send a prompt below.</div>}
         {rows.map((row) =>
           row.kind === "item" ? (
             renderItem(row.index)

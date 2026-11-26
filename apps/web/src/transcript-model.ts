@@ -63,6 +63,8 @@ export type TranscriptItem =
       tail: boolean;
       stats: TurnStats;
     }
+  /** Right before the first prompt (`seq` is the last event before it): where "Revert to here" empties the conversation. */
+  | { kind: "start"; key: string; seq: number; branchId: string; tail: boolean }
   | { kind: "compaction"; key: string; compaction: Compaction; index: number }
   | { kind: "context_report"; key: string; totalTokens: number | null; maxTokens: number | null; percent: number | null }
   | { kind: "error"; key: string; ts: string; message: string }
@@ -153,6 +155,7 @@ export function buildTranscript(events: SessionEvent[], snapshots: Snapshot[] = 
   };
 
   let handoffTurn = false;
+  let started = false;
   const appendText = (kind: "agent" | "thought", key: string, ts: string, text: string) => {
     const last = items[items.length - 1];
     if (last && last.kind === kind && !last.llmCall) {
@@ -177,6 +180,8 @@ export function buildTranscript(events: SessionEvent[], snapshots: Snapshot[] = 
       }
       case "user_prompt":
         markContinued(items);
+        if (!started) items.push({ kind: "start", key: "start", seq: ev.seq - 1, branchId: ev.branchId, tail: false });
+        started = true;
         handoffTurn = body.origin === "handoff_request";
         if (body.origin === "e2e") items.push({ kind: "e2e_prompt", key });
         else if (handoffTurn) items.push({ kind: "handoff_request", key });

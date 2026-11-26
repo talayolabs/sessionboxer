@@ -91,7 +91,6 @@ import {
   type SyncRequest,
   type SyncResult,
   branchScope,
-  inBranchScope,
   type Branch,
   type CreateSessionRequest,
   type CreateFolderRequest,
@@ -161,6 +160,7 @@ import { DaemonClient, DaemonRpcError } from "./daemon-client.js";
 import { PROVIDER_AUTH, isSyncedAuthProvider, providerAuthLabel, type SyncedAuthProvider } from "./provider-auth.js";
 import type { PayloadPlan } from "./provider-payload.js";
 import { branchTitle, type Db, type SessionPatch } from "./db.js";
+import { revertPoint, rewindCall } from "./branch-points.js";
 import { E2eVerification } from "./e2e.js";
 import { extractHandoff, handoffMessage, handoffRequestPrompt, isHiddenTurn, lastAgentMessage } from "./handoff.js";
 import { fxStateVolumeName, SNAPSHOT_REPO, type SandboxDocker } from "./docker.js";
@@ -193,8 +193,6 @@ const ASK_TIMEOUT_MS = 120_000;
 const USAGE_PROBE_TEXT = "Reply with the single word OK.";
 /** Rewinding the Agent may replay the whole transcript into a fresh session. */
 const BRANCH_TIMEOUT_MS = 300_000;
-/** Longest transcript handed to an Agent that cannot fork (the tail is kept). */
-const REPLAY_MAX_CHARS = 60_000;
 /** openvscode-server's first start unpacks its extensions; generous on slow disks. */
 const CODE_START_TIMEOUT_MS = 120_000;
 /** Hashing a big Workspace in the box. */
@@ -1971,24 +1969,15 @@ export class SessionManager {
   // --- Branches ---------------------------------------------------------------
 
   /**
-   * Continues the conversation from the `turn_ended` at `seq`. What followed stays on the
+   * Continues the conversation from the `turn_ended` at `seq` (an empty one at `REVERT_TO_START`). What followed stays on the
    * current branch (it can be switched back to), a new branch becomes active, and the
    * Agent's memory is rewound: ACP `session/fork` at the last assistant message before
-   * `seq` when the Agent offers it, else a fresh session fed the transcript. Branches share
+   * `seq` when the Agent offers it, else a fresh session fed the transcript (just a fresh one from the start). Branches share
    * the Sandbox and only the active one talks to the Agent; refused while a turn runs.
    */
   async revert(id: string, seq: number): Promise<Session> {
     const s = this.requireIdleForBranching(id);
-    const scope = this.db.activeScope(id);
-    const target = this.db.getEvent(id, seq);
-    if (!target || target.body.type !== "turn_ended" || !inBranchScope(scope, target.branchId, seq)) {
-      throw new HttpError(400, "Revert points must be a turn boundary of the current branch.");
-    }
-    const visible = this.db.listEvents(id, 0, scope);
-    if (!visible.some((e) => e.seq > seq && isConversational(e))) {
-      throw new HttpError(409, "This is already the end of the conversation; just send the next message.");
-    }
-    const before = visible.filter((e) => e.seq <= seq);
+    const point = revertPoint(this.db.listEvents(id, 0, this.db.activeScope(id)), seq);
     await this.snapshotPolicy.whenIdle(id);
     const status = DaemonStatus.parse(await this.daemonCall(id, DAEMON_METHODS.status, {}));
     if (status.turnActive) throw new HttpError(409, "The Agent is still working on the previous prompt.");
@@ -1996,25 +1985,19 @@ export class SessionManager {
     this.ensureRootBranch(id);
     if (status.acpSessionId) this.db.setBranchAcpSessionId(id, fromBranch, status.acpSessionId);
 
-    const result = DaemonSessionForkResult.parse(
-      await this.daemonCall(
-        id,
-        DAEMON_METHODS.sessionFork,
-        { messageId: lastAssistantMessageId(before), replay: replayPrompt(before) },
-        BRANCH_TIMEOUT_MS,
-      ),
-    );
+    const rpc = rewindCall(point);
+    const result = DaemonSessionForkResult.parse(await this.daemonCall(id, rpc.method, rpc.params, BRANCH_TIMEOUT_MS));
     const branch: Branch = {
       id: randomBytes(4).toString("hex"),
       sessionId: id,
       name: `branch ${this.db.listBranches(id).length}`,
-      parentId: target.branchId,
-      forkedAtSeq: seq,
+      parentId: point.branchId,
+      forkedAtSeq: point.seq,
       method: result.method,
       createdAt: new Date().toISOString(),
     };
     this.db.insertBranch(branch, result.acpSessionId);
-    this.log(`branch ${id}/${branch.id} from ${fromBranch}@${seq} (${result.method}, ACP ${result.acpSessionId})`);
+    this.log(`branch ${id}/${branch.id} from ${point.branchId}@${point.seq} (${result.method}, ACP ${result.acpSessionId})`);
     return this.update(id, { activeBranchId: branch.id });
   }
 
@@ -2994,23 +2977,6 @@ function redactUtilityCredentials(update: AcpUpdate): AcpUpdate {
   return { ...update, rawInput };
 }
 
-/** Something was said or done (not status/usage/title bookkeeping). */
-function isConversational({ body }: SessionEvent): boolean {
-  if (body.type === "user_prompt") return true;
-  if (body.type !== "update") return false;
-  switch (body.update.sessionUpdate) {
-    case "user_message_chunk":
-    case "agent_message_chunk":
-    case "agent_thought_chunk":
-    case "tool_call":
-    case "tool_call_update":
-    case "plan":
-      return true;
-    default:
-      return false;
-  }
-}
-
 /** The text of the Agent's last message in a turn, collapsed to one line (what a notification shows). */
 function lastAgentText(events: SessionEvent[]): string | null {
   let text = "";
@@ -3025,50 +2991,6 @@ function lastAgentText(events: SessionEvent[]): string | null {
   }
   const line = text.replace(/\s+/g, " ").trim();
   return line === "" ? null : line;
-}
-
-/** `messageId` of the last assistant message in the transcript prefix: where an ACP point-fork cuts. */
-function lastAssistantMessageId(events: SessionEvent[]): string | null {
-  for (let i = events.length - 1; i >= 0; i--) {
-    const body = events[i]?.body;
-    if (body?.type === "update" && body.update.sessionUpdate === "agent_message_chunk" && body.update.messageId) {
-      return body.update.messageId;
-    }
-  }
-  return null;
-}
-
-/** The transcript prefix as one prompt that primes a fresh Agent session (Providers without `session/fork`). */
-function replayPrompt(events: SessionEvent[]): string | null {
-  const parts: string[] = [];
-  let agent: string[] = [];
-  const flushAgent = (): void => {
-    if (agent.length > 0) parts.push(`Assistant:\n${agent.join("")}`);
-    agent = [];
-  };
-  for (const { body } of events) {
-    if (body.type === "user_prompt") {
-      flushAgent();
-      parts.push(`User:\n${body.text}`);
-    } else if (body.type === "update") {
-      const u = body.update;
-      if (u.sessionUpdate === "agent_message_chunk" && u.content.type === "text") agent.push(u.content.text);
-      else if (u.sessionUpdate === "tool_call") {
-        flushAgent();
-        parts.push(`[Assistant used a tool: ${u.title}]`);
-      }
-    }
-  }
-  flushAgent();
-  if (parts.length === 0) return null;
-  let transcript = parts.join("\n\n");
-  if (transcript.length > REPLAY_MAX_CHARS) transcript = `[earlier part omitted]\n\n${transcript.slice(-REPLAY_MAX_CHARS)}`;
-  return (
-    "We are resuming an earlier conversation between you (Assistant) and the user, transcribed below. " +
-    "Treat it as your own memory of what was said and done; the files in the workspace are in the state that conversation left them. " +
-    'Do not repeat or redo any of it now: reply with exactly "OK" and wait for the user\'s next message.\n\n' +
-    transcript
-  );
 }
 
 function titleFromPrompt(prompt: string | undefined): string | undefined {

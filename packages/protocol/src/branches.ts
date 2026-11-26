@@ -9,8 +9,8 @@ import { z } from "zod";
 /** Id of the Session's original conversation. */
 export const ROOT_BRANCH_ID = "root";
 
-export const BRANCH_METHODS = ["fork", "replay"] as const;
-/** How the Agent's memory was rewound: an ACP `session/fork` at the message, or a new session fed the transcript. */
+export const BRANCH_METHODS = ["fork", "replay", "new"] as const;
+/** How the Agent's memory was rewound: an ACP `session/fork` at the message, a new session fed the transcript, or an empty new session (the conversation's beginning). */
 export const BranchMethod = z.enum(BRANCH_METHODS);
 export type BranchMethod = z.infer<typeof BranchMethod>;
 
@@ -20,7 +20,7 @@ export const Branch = z.object({
   name: z.string(),
   /** `null` for the root branch. */
   parentId: z.string().nullable(),
-  /** `turn_ended` event of the parent this branch continues from; `null` for the root branch. */
+  /** `turn_ended` event of the parent this branch continues from (for one started at the beginning, the seq right before the first prompt); `null` for the root branch. */
   forkedAtSeq: z.number().int().nullable(),
   method: BranchMethod.nullable(),
   createdAt: z.string(),
@@ -50,9 +50,12 @@ export function inBranchScope(scope: BranchScope, branchId: string, seq: number)
   return scope.some((s) => s.branchId === branchId && seq <= s.uptoSeq);
 }
 
+/** `RevertRequest.seq` that means "before the first message": the new branch starts with an empty conversation. */
+export const REVERT_TO_START = 0;
+
 export const RevertRequest = z.object({
-  /** `seq` of the `turn_ended` event to continue from (the divider in the transcript). */
-  seq: z.number().int().positive(),
+  /** `seq` of the `turn_ended` event to continue from (the divider in the transcript), or `REVERT_TO_START`. */
+  seq: z.number().int().nonnegative(),
 });
 export type RevertRequest = z.infer<typeof RevertRequest>;
 

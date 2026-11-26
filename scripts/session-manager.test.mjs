@@ -6,7 +6,7 @@
 // the ones observed today, not recomputed from the code. Run after `tsc -b`.
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { DAEMON_ERROR_CODES, DAEMON_METHODS, ForkSessionRequest, MACOS_NO_SNAPSHOT, ROOT_BRANCH_ID, Settings, WINDOWS_NO_SNAPSHOT } from "../packages/protocol/dist/index.js";
+import { DAEMON_ERROR_CODES, DAEMON_METHODS, ForkSessionRequest, MACOS_NO_SNAPSHOT, REVERT_TO_START, ROOT_BRANCH_ID, Settings, WINDOWS_NO_SNAPSHOT } from "../packages/protocol/dist/index.js";
 import { DaemonRpcError } from "../apps/control-plane/dist/daemon-client.js";
 import { Db } from "../apps/control-plane/dist/db.js";
 import { MissingImageContentError } from "../apps/control-plane/dist/docker.js";
@@ -970,4 +970,56 @@ test("claudeAuthFailed (ADR-0090): a 401 Messages call or an auth-looking agent_
   feed(off.id, call(401));
   feed(off.id, { type: "agent_error", message: "Authentication required" });
   assert.equal(h.manager.get(off.id).claudeAuthFailed, false, "off the gateway the 401 is Anthropic's, not the gateway's");
+});
+
+test("revert to the start (REVERT_TO_START): an empty ACP session on a new branch off the first prompt; the old branch stays switchable", async () => {
+  const h = makeManager();
+  const { id } = h.addSession({ status: "idle" });
+  const calls = [];
+  let acp = "acp-root";
+  h.manager.clients.set(id, {
+    connected: true,
+    close() {},
+    async waitConnected() {
+      return true;
+    },
+    async request(method, params) {
+      calls.push([method, params]);
+      if (method === DAEMON_METHODS.status) return { epoch: "e1", lastSeq: 0, acpSessionId: acp, turnActive: false, agentInfo: null, ready: true, error: null };
+      if (method === DAEMON_METHODS.sessionNew) return { acpSessionId: (acp = "acp-new"), method: "new" };
+      if (method === DAEMON_METHODS.sessionSwitch) return { acpSessionId: (acp = params.acpSessionId) };
+      return {};
+    },
+  });
+  await rejectsHttp(h.manager.revert(id, REVERT_TO_START), 409, "This is already the beginning of the conversation; just send the first message.");
+  h.db.appendEvent(id, { type: "mcp_changed", servers: ["desktop"] });
+  const first = h.db.appendEvent(id, { type: "user_prompt", text: "hi" });
+  h.db.appendEvent(id, { type: "update", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "hello" } } });
+  h.db.appendEvent(id, { type: "turn_ended", stopReason: "end_turn" });
+
+  const s = await h.manager.revert(id, REVERT_TO_START);
+  assert.deepEqual(
+    calls.map((c) => c[0]),
+    [DAEMON_METHODS.status, DAEMON_METHODS.sessionNew],
+    "no fork, no replay prompt",
+  );
+  const branch = s.branches.find((b) => b.id === s.activeBranchId);
+  assert.deepEqual([branch.parentId, branch.forkedAtSeq, branch.method], [ROOT_BRANCH_ID, first.seq - 1, "new"]);
+  assert.deepEqual(
+    h.db.listEvents(id, 0, h.db.activeScope(id)).map((e) => e.body.type),
+    ["mcp_changed"],
+    "what came before the first prompt stays visible",
+  );
+  assert.equal(h.db.branchAcpSessionId(id, ROOT_BRANCH_ID), "acp-root");
+  assert.equal(h.db.branchAcpSessionId(id, branch.id), "acp-new");
+  await rejectsHttp(h.manager.revert(id, REVERT_TO_START), 409, "This is already the beginning of the conversation; just send the first message.");
+  await rejectsHttp(h.manager.revert(id, first.seq), 400, "Revert points must be a turn boundary of the current branch.");
+
+  const back = await h.manager.switchBranch(id, ROOT_BRANCH_ID);
+  assert.equal(back.activeBranchId, ROOT_BRANCH_ID);
+  assert.deepEqual(
+    calls.find((c) => c[0] === DAEMON_METHODS.sessionSwitch),
+    [DAEMON_METHODS.sessionSwitch, { acpSessionId: "acp-root" }],
+  );
+  assert.equal(h.db.listEvents(id, 0, h.db.activeScope(id)).filter((e) => e.body.type === "user_prompt").length, 1);
 });

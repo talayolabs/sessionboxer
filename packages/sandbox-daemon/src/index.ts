@@ -892,6 +892,10 @@ async function handle(ws: WebSocket, method: string, params: unknown): Promise<u
       const result: DaemonSessionForkResult = await agent.forkSession(p);
       return result;
     }
+    case DAEMON_METHODS.sessionNew: {
+      const result: DaemonSessionForkResult = await agent.newSession();
+      return result;
+    }
     case DAEMON_METHODS.sessionSwitch: {
       const p = DaemonSessionSwitchParams.parse(params);
       const result: DaemonSessionSwitchResult = { acpSessionId: await agent.switchSession(p.acpSessionId) };

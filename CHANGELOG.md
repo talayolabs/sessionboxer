@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **↶ Revert to here** also works above the first message (*start of the conversation*): the new branch starts with an empty chat and an Agent that remembers nothing, in the same Sandbox.
+- Claude Code no longer leaves a prompt stuck on *running* when it was sent while the Agent was handling a finished background command on its own: `claude-agent-acp` 0.102.0 (was 0.77.0). The Sandbox image changed: Stop → Resume; macOS bases show **Reprovision**, Windows bases pick it up on their next provisioning.
 - Sandbox: Devin CLI 3000.14.30821. `npm run build:image` failed with `curl: (22) ... 403` because Devin took the 3000.10.27 installer down; macOS bases show **Reprovision**, Windows bases pick it up on their next provisioning.
 
 ## 1.8.0 — 2026-11-02

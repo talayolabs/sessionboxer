@@ -51,11 +51,11 @@ const PROVISION_TIMEOUT_S = 60 * 60;
  * and the Sandbox image. Bump `TOOLCHAIN` when they change: bases with an older number show
  * "Reprovision" and cannot start Sessions until it ran.
  */
-export const TOOLCHAIN = 7;
+export const TOOLCHAIN = 8;
 const NODE_VERSION = "22.23.3";
 const UV_VERSION = "0.12.13";
 const CLAUDE_CODE_VERSION = "2.1.272";
-const CLAUDE_AGENT_ACP_VERSION = "0.77.0";
+const CLAUDE_AGENT_ACP_VERSION = "0.102.0";
 const CODEX_ACP_VERSION = "1.1.9";
 const DEVIN_CLI_VERSION = "3000.14.30821";
 const CURSOR_CLI_VERSION = "2026.09.23-86fc751";

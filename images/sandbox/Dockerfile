@@ -195,7 +195,7 @@ RUN userdel -r ubuntu 2>/dev/null || true \
 FROM toolchain AS agent-claude-code
 ARG NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
 ARG CLAUDE_CODE_VERSION=2.1.272
-ARG CLAUDE_AGENT_ACP_VERSION=0.77.0
+ARG CLAUDE_AGENT_ACP_VERSION=0.102.0
 RUN npm install -g --prefix /opt/sessionboxer/providers/claude-code \
       @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
       @agentclientprotocol/claude-agent-acp@${CLAUDE_AGENT_ACP_VERSION} \

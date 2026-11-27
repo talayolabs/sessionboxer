@@ -163,6 +163,7 @@ test("expected payloads and labels per target", () => {
     "org.opencontainers.image.version": "1.6.0",
     "io.sessionboxer.providers": "fx",
     "io.sessionboxer.payload-format": "1",
+    "io.sessionboxer.agent-abi": "1",
     "io.sessionboxer.runtime": "1.6.0",
   });
   assert.equal(expectedLabels("base", "1.6.0", providers)["io.sessionboxer.providers"], "");

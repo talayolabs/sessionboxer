@@ -61,6 +61,7 @@ test("the all target lists every Provider in its label, base none", () => {
   assert.match(stageBody("all"), new RegExp(`io\\.sessionboxer\\.providers="${ids.join(",")}"`));
   assert.match(stageBody("base"), /io\.sessionboxer\.providers=""/);
   assert.match(stageBody("base"), /io\.sessionboxer\.payload-format="1"/);
+  assert.match(stageBody("base"), /io\.sessionboxer\.agent-abi="1"/, "the base label matches AGENT_ABI in sandbox-images.ts");
 });
 
 test("--provider maps to the target and tags of the contract", () => {

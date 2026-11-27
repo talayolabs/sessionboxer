@@ -77,6 +77,7 @@ export function expectedLabels(target, version, providers) {
     "org.opencontainers.image.version": version,
     "io.sessionboxer.providers": expectedProviders(target, providers).join(","),
     "io.sessionboxer.payload-format": "1",
+    "io.sessionboxer.agent-abi": "1",
     "io.sessionboxer.runtime": version,
   };
 }

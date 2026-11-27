@@ -11,7 +11,7 @@ import { PROVIDER_LABELS, type Provider, type ProviderPayload } from "@sessionbo
 import { DATA_DIR, SANDBOX_IMAGE_VERSION, sandboxImageFor, sandboxImageOverride } from "./config.js";
 import { HttpError } from "./http-error.js";
 import { log as defaultLog } from "./log.js";
-import { buildCommandFor, isLocalOnly, LABEL_PAYLOAD_FORMAT, LABEL_RUNTIME, labelledProviders, PAYLOAD_FORMAT, PROVIDER_EXECUTABLES, type SandboxImages } from "./sandbox-images.js";
+import { AGENT_ABI, agentAbiOf, buildCommandFor, isLocalOnly, LABEL_PAYLOAD_FORMAT, LABEL_RUNTIME, labelledProviders, PAYLOAD_FORMAT, PROVIDER_EXECUTABLES, type SandboxImages } from "./sandbox-images.js";
 import { isStatus } from "./vm-host.js";
 
 /**
@@ -85,7 +85,7 @@ export class ProviderPayloads {
    * Whether a Sandbox created from `image` for `provider` needs the Agent staged in: `null` when the
    * image carries it, going by `known` (the Providers its Snapshot recorded), else its labels, else
    * — a legacy image — the executable preflight. Throws a 409 saying what is missing when the payload
-   * cannot be had: a legacy image without the Agent, another release's runtime, a donor that is not here
+   * cannot be had: a legacy image without the Agent, another Agent ABI (another release is fine), a donor that is not here
    * and cannot be pulled, or a `SESSIONBOXER_IMAGE` without the Agent.
    */
   async need(provider: Provider, image: string, known: Provider[] | null): Promise<PayloadNeed | null> {
@@ -100,10 +100,11 @@ export class ProviderPayloads {
     if (providers.includes(provider)) return null;
     const runtime = labels[LABEL_RUNTIME];
     if (runtime === undefined) throw new HttpError(409, `The Snapshot's image names its Agents but not its runtime (no ${LABEL_RUNTIME} label), so ${label} cannot be added to the fork.`);
-    if (runtime !== SANDBOX_IMAGE_VERSION) {
+    const abi = agentAbiOf(labels);
+    if (abi !== AGENT_ABI) {
       throw new HttpError(
         409,
-        `The Snapshot was taken on Sessionboxer ${runtime}'s Sandbox image and this Control Plane is ${SANDBOX_IMAGE_VERSION}: an Agent is only added from the same release, so ${label} cannot be added to the fork. Fork with its own Agent, or resume the origin and snapshot it again on ${SANDBOX_IMAGE_VERSION}.`,
+        `The Snapshot's Sandbox image (Sessionboxer ${runtime}) has Agent ABI ${abi ?? "?"} and this Control Plane's ${SANDBOX_IMAGE_VERSION} Agents need ABI ${AGENT_ABI} (another Ubuntu, Node or payload layout), so ${label} cannot be added to the fork. Fork with its own Agent; a new Snapshot of the same Session keeps its image, so it does not help.`,
       );
     }
     const donor = sandboxImageFor(provider);

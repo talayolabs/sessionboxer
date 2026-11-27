@@ -25,6 +25,19 @@ export const LABEL_PAYLOAD_FORMAT = "io.sessionboxer.payload-format";
 export const LABEL_RUNTIME = "io.sessionboxer.runtime";
 /** The Agent payload layout this Control Plane knows (`/opt/sessionboxer/providers/<id>/manifest.json`). */
 export const PAYLOAD_FORMAT = "1";
+/**
+ * What an Agent payload runs on (ADR-0088 §9): the toolchain's Ubuntu release, Node major and payload
+ * layout. A fork into another Agent takes the payload from this release whatever release the Snapshot's
+ * image is from, as long as the image has this value. Bump it (and the Dockerfile's base label) only
+ * when one of those changes.
+ */
+export const LABEL_AGENT_ABI = "io.sessionboxer.agent-abi";
+export const AGENT_ABI = "1";
+
+/** An image's Agent ABI: its label, else `1` for a labelled release that predates it (1.6.0–1.8.0: Ubuntu 24.04, Node 22, payload format 1); `null` without a runtime label. */
+export function agentAbiOf(labels: Record<string, string>): string | null {
+  return labels[LABEL_AGENT_ABI] ?? (labels[LABEL_RUNTIME] !== undefined && labels[LABEL_PAYLOAD_FORMAT] === "1" ? "1" : null);
+}
 
 /** The executable each Provider's Agent is started by (the first word of the Daemon's `ACP_COMMANDS`): what a legacy image must have on its PATH. */
 export const PROVIDER_EXECUTABLES: Record<Provider, string> = {

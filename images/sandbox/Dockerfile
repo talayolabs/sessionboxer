@@ -32,7 +32,7 @@
 # A payload is self-contained: nothing in it points outside it, so it is the same bytes in the
 # agent-* stage, its own final target and `all`. Labels on base and every final:
 # org.opencontainers.image.version, io.sessionboxer.providers (comma-separated ids, empty for base),
-# io.sessionboxer.payload-format=1, io.sessionboxer.runtime.
+# io.sessionboxer.payload-format=1, io.sessionboxer.agent-abi=1, io.sessionboxer.runtime.
 # ---------------------------------------------------------------------------
 # Stage 1: compile Sessionboxer TypeScript packages
 # ---------------------------------------------------------------------------
@@ -667,6 +667,7 @@ ARG SESSIONBOXER_VERSION
 LABEL org.opencontainers.image.version="${SESSIONBOXER_VERSION}" \
       io.sessionboxer.providers="" \
       io.sessionboxer.payload-format="1" \
+      io.sessionboxer.agent-abi="1" \
       io.sessionboxer.runtime="${SESSIONBOXER_VERSION}"
 
 # ---------------------------------------------------------------------------

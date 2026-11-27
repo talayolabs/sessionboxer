@@ -342,21 +342,36 @@ test("need: nothing to stage when the Snapshot recorded the Agent, its labels na
   assert.deepEqual(await payloads.need("codex", snap, ["claude-code"]), { provider: "codex", donor: codexImage, imageEnv: [] }, "a base-labelled or single-Agent Snapshot needs the donor");
 });
 
-test("need: another release's runtime, a missing local donor and a SESSIONBOXER_IMAGE without the Agent are refused with the reason", async () => {
+test("need: a Snapshot of an older release takes this release's Agent when the Agent ABI matches, the label's or the one implied for 1.6.0–1.8.0", async () => {
+  const implied = "sessionboxer/snapshot:s1-1";
+  const labelled = "sessionboxer/snapshot:s1-2";
+  const docker = fakeDocker({
+    local: [implied, labelled],
+    labels: {
+      [implied]: { ...RUNTIME, "io.sessionboxer.runtime": "1.6.0", "io.sessionboxer.providers": "claude-code" },
+      [labelled]: { ...RUNTIME, "io.sessionboxer.runtime": "1.4.0", "io.sessionboxer.agent-abi": "1", "io.sessionboxer.providers": "claude-code" },
+    },
+  });
+  const payloads = new ProviderPayloads(docker, new SandboxImages(docker, noLog), noLog);
+  assert.deepEqual(await payloads.need("devin", implied, null), { provider: "devin", donor: `${REPO}:${V}-devin`, imageEnv: [] });
+  assert.deepEqual(await payloads.need("codex", labelled, null), { provider: "codex", donor: codexImage, imageEnv: [] });
+});
+
+test("need: another Agent ABI, a missing local donor and a SESSIONBOXER_IMAGE without the Agent are refused with the reason", async () => {
   const old = "sessionboxer/snapshot:s1-1";
   const unlabelledRuntime = "sessionboxer/snapshot:s1-2";
   const snap = "sessionboxer/snapshot:s1-3";
   const docker = fakeDocker({
     local: [old, unlabelledRuntime, snap, "sessionboxer/sandbox:dev"],
     labels: {
-      [old]: { ...RUNTIME, "io.sessionboxer.runtime": "1.4.0", "io.sessionboxer.providers": "claude-code" },
+      [old]: { ...RUNTIME, "io.sessionboxer.runtime": "1.4.0", "io.sessionboxer.agent-abi": "0", "io.sessionboxer.providers": "claude-code" },
       [unlabelledRuntime]: { "io.sessionboxer.providers": "claude-code" },
       [snap]: { ...RUNTIME, "io.sessionboxer.providers": "" },
       "sessionboxer/sandbox:dev": { ...RUNTIME, "io.sessionboxer.providers": "claude-code" },
     },
   });
   const payloads = new ProviderPayloads(docker, new SandboxImages(docker, noLog), noLog);
-  await rejectsWith(payloads.need("codex", old, null), 409, new RegExp(`taken on Sessionboxer 1.4.0's Sandbox image and this Control Plane is ${V}.*Codex cannot be added`));
+  await rejectsWith(payloads.need("codex", old, null), 409, new RegExp(`Sandbox image \\(Sessionboxer 1\\.4\\.0\\) has Agent ABI 0 and this Control Plane's ${V} Agents need ABI 1 .*Codex cannot be added to the fork. Fork with its own Agent; a new Snapshot of the same Session keeps its image`));
   await rejectsWith(payloads.need("codex", unlabelledRuntime, null), 409, /names its Agents but not its runtime/);
   const before = process.env.SESSIONBOXER_IMAGE;
   try {

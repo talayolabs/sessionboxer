@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Forking a Session created on an older release into another Agent works: the fork takes this release's Agent when the Snapshot's image has the same Agent ABI (Ubuntu, Node, payload layout; 1.6.0–1.8.0 all do) instead of refusing every other release, and the refusal no longer suggests snapshotting again, which never helped. ([ADR-0088](docs/adr/0088-one-sandbox-image-per-provider.md))
 - **↶ Revert to here** also works above the first message (*start of the conversation*): the new branch starts with an empty chat and an Agent that remembers nothing, in the same Sandbox.
 - Claude Code no longer leaves a prompt stuck on *running* when it was sent while the Agent was handling a finished background command on its own: `claude-agent-acp` 0.102.0 (was 0.77.0). The Sandbox image changed: Stop → Resume; macOS bases show **Reprovision**, Windows bases pick it up on their next provisioning.
 - Sandbox: Devin CLI 3000.14.30821. `npm run build:image` failed with `curl: (22) ... 403` because Devin took the 3000.10.27 installer down; macOS bases show **Reprovision**, Windows bases pick it up on their next provisioning.

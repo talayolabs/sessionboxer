@@ -76,9 +76,12 @@ pulled: a `payload-donor` container is created, never started, the payload is re
 API, every entry checked against the payload's `manifest.json` (regular files, symlinks inside the payload,
 and hard links only to a payload file — Docker's `getArchive` emits same-inode files as hard links; unlisted,
 missing, absolute or traversing paths refuse), then written into the stopped fork with its launchers before the
-Daemon starts; the interpreter the launchers need must already be in the image. The runtime check is exact:
-the Snapshot's `io.sessionboxer.runtime` must equal this Control Plane's version, so a Snapshot from another
-release refuses with the reason. A missing donor, a `SESSIONBOXER_IMAGE` without the Agent or a legacy
+Daemon starts; the interpreter the launchers need must already be in the image. The runtime check is by Agent ABI
+(amended 2026-11-28, was exact version equality): the Snapshot image's `io.sessionboxer.agent-abi` — the
+toolchain's Ubuntu release, Node major and payload layout, `1` for the releases 1.6.0–1.8.0 that predate the
+label — must equal this Control Plane's, so a Snapshot of an older release takes this release's Agent and only
+an ABI change refuses, with the reason. A Snapshot keeps the image labels of the Session it was taken from, so
+version equality meant a Session created on an older release could never fork into another Agent. A missing donor, a `SESSIONBOXER_IMAGE` without the Agent or a legacy
 Snapshot without the executable refuse too — never a fresh Workspace instead. `Session.image` is
 `{ reference, id, providers, runtime, payloads }`; a Snapshot records `providers` and `payloads`, blanks the
 credential variables of every Provider it carries, and a flatten/rebuild keeps the `io.sessionboxer.*` labels.
@@ -127,4 +130,5 @@ Session or Snapshot is pruned. Guest Agent provisioning and guest Provider limit
 - Owner decisions recorded as shipped: plain `<version>` and `latest` stay the all-Providers image; forks
   keep the whole filesystem; no-argument builds and exact overrides are unchanged; nothing is migrated or
   pruned; the fx smoke accepts its no-credential error; the omitted `/api/sandbox-image` selector means
-  `claude-code`; donor runtime compatibility is exact version equality. Each can be revisited separately.
+  `claude-code`; donor runtime compatibility is the Agent ABI (it was exact version equality until the
+  2026-11-28 amendment). Each can be revisited separately.

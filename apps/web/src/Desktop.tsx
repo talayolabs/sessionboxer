@@ -30,7 +30,6 @@ export function desktopUrl(sessionId: string): string {
  * View-only while the Agent is running unless the user explicitly takes control.
  */
 export function Desktop({ session }: { session: Session }) {
-  const paneRef = useRef<HTMLElement>(null);
   const screen = useRef<HTMLDivElement>(null);
   const rfb = useRef<RFB | null>(null);
   const [state, setState] = useState<ConnState>("connecting");
@@ -148,36 +147,12 @@ export function Desktop({ session }: { session: Session }) {
     if (rfb.current) rfb.current.focusOnClick = !kbOpen;
   }, [kbOpen, state]);
 
-  // Sync with browser fullscreen exits (e.g. browser chrome or Esc when canvas is unfocused).
   useEffect(() => {
-    const onChange = () => setFullscreen(document.fullscreenElement === paneRef.current);
-    document.addEventListener("fullscreenchange", onChange);
-    return () => {
-      document.removeEventListener("fullscreenchange", onChange);
-      if (document.fullscreenElement === paneRef.current) void document.exitFullscreen().catch(() => undefined);
-    };
-  }, []);
-
-  const toggleFullscreen = useCallback(() => {
-    const el = paneRef.current;
-    if (!el) return;
-    if (fullscreen || document.fullscreenElement === el) {
-      if (document.fullscreenElement === el) void document.exitFullscreen().catch(() => undefined);
-      setFullscreen(false);
-      return;
-    }
-    if (typeof el.requestFullscreen === "function") {
-      el.requestFullscreen().then(
-        () => setFullscreen(true),
-        () => setFullscreen(true),
-      );
-    } else {
-      setFullscreen(true);
-    }
-  }, [fullscreen]);
+    if (!live) setFullscreen(false);
+  }, [live]);
 
   return (
-    <section ref={paneRef} className={`pane desktop${fullscreen ? " desktop-fullscreen" : ""}`}>
+    <section className={`pane desktop${fullscreen ? " desktop-fullscreen" : ""}`}>
       <div className="pane-toolbar desktop-toolbar">
         <span className="muted">
           Desktop {DESKTOP_WIDTH}x{DESKTOP_HEIGHT}
@@ -269,8 +244,8 @@ export function Desktop({ session }: { session: Session }) {
             type="button"
             className={fullscreen ? "primary" : ""}
             aria-pressed={fullscreen}
-            onClick={toggleFullscreen}
-            title={fullscreen ? "Leave fullscreen Desktop view" : "Open Desktop in browser fullscreen"}
+            onClick={() => setFullscreen((f) => !f)}
+            title={fullscreen ? "Restore Desktop pane" : "Expand Desktop to fill the page"}
           >
             {fullscreen ? "Exit fullscreen" : "Fullscreen"}
           </button>

@@ -101,7 +101,7 @@ li.active .provider-icon, li:hover .provider-icon { opacity: 1; }
 .session-body.sized .desktop { max-width: none; }
 
 .desktop { max-width: 1040px; }
-.desktop:fullscreen, .desktop.desktop-fullscreen { position: fixed; inset: 0; z-index: 60; width: 100vw; height: 100vh; max-width: none; border-left: 0; background: var(--bg); }
+.desktop.desktop-fullscreen { position: fixed; inset: 0; z-index: var(--z-zen); width: 100vw; height: 100vh; max-width: none; border-left: 0; background: var(--bg); }
 .desktop-body { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
 .desktop-screen { width: 100%; height: 100%; }
 .desktop-toolbar button.active { border-color: var(--accent); color: var(--accent); }

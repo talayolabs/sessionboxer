@@ -42,8 +42,10 @@ log "starting xfce4"
 dbus-launch --exit-with-session startxfce4 >"$LOG_DIR/xfce4.log" 2>&1 &
 
 log "starting x11vnc on 127.0.0.1:${SESSIONBOXER_VNC_PORT}"
+# Keep XFIXES enabled (`-cursor most`) so x11vnc forwards the actual X11 cursor bitmap
+# (custom web cursors, I-beam, hand pointer, etc.) to noVNC instead of a static arrow.
 x11vnc -display "$DISPLAY" -forever -shared -nopw -localhost -rfbport "$SESSIONBOXER_VNC_PORT" \
-  -xkb -noxrecord -noxfixes -noxdamage -quiet -bg -o "$LOG_DIR/x11vnc.log"
+  -xkb -noxrecord -noxdamage -cursor most -quiet -bg -o "$LOG_DIR/x11vnc.log"
 
 log "starting noVNC on 0.0.0.0:${SESSIONBOXER_NOVNC_PORT}"
 websockify --web /usr/share/novnc "0.0.0.0:${SESSIONBOXER_NOVNC_PORT}" \

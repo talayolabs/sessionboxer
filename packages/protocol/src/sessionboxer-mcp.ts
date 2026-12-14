@@ -49,7 +49,7 @@ export const SessionInfo = z.object({
   /** The VM the Agent runs in (Windows/macOS Sessions), `null` in a Linux Sandbox. */
   guest: z.object({ os: z.enum(["windows", "macos"]), workspace: z.string() }).nullable(),
   createdAt: z.string(),
-  forkedFrom: z.object({ sessionId: z.string(), title: z.string(), snapshotId: z.string() }).nullable(),
+  forkedFrom: z.object({ sessionId: z.string(), title: z.string(), snapshotId: z.string().nullable() }).nullable(),
   /** The Session an Agent created this one from, if any (`Session.createdBy`). */
   createdBy: z.object({ sessionId: z.string(), title: z.string() }).nullable().default(null),
   /** Conversation branch the transcript shows (`root` until the first revert). */

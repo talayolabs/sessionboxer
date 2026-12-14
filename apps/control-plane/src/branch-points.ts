@@ -1,6 +1,7 @@
 // Where "Revert to here" cuts the conversation, and how the Agent's memory is rewound to it.
 import { DAEMON_METHODS, REVERT_TO_START, type DaemonSessionForkParams, type SessionEvent } from "@sessionboxer/protocol";
 import { HttpError } from "./http-error.js";
+import { formatTranscriptForRecovery } from "./recovery.js";
 
 /** Longest transcript handed to an Agent that cannot fork (the tail is kept). */
 const REPLAY_MAX_CHARS = 60_000;
@@ -69,29 +70,8 @@ function lastAssistantMessageId(events: SessionEvent[]): string | null {
 
 /** The transcript prefix as one prompt that primes a fresh Agent session (Providers without `session/fork`). */
 function replayPrompt(events: SessionEvent[]): string | null {
-  const parts: string[] = [];
-  let agent: string[] = [];
-  const flushAgent = (): void => {
-    if (agent.length > 0) parts.push(`Assistant:\n${agent.join("")}`);
-    agent = [];
-  };
-  for (const { body } of events) {
-    if (body.type === "user_prompt") {
-      flushAgent();
-      parts.push(`User:\n${body.text}`);
-    } else if (body.type === "update") {
-      const u = body.update;
-      if (u.sessionUpdate === "agent_message_chunk" && u.content.type === "text") agent.push(u.content.text);
-      else if (u.sessionUpdate === "tool_call") {
-        flushAgent();
-        parts.push(`[Assistant used a tool: ${u.title}]`);
-      }
-    }
-  }
-  flushAgent();
-  if (parts.length === 0) return null;
-  let transcript = parts.join("\n\n");
-  if (transcript.length > REPLAY_MAX_CHARS) transcript = `[earlier part omitted]\n\n${transcript.slice(-REPLAY_MAX_CHARS)}`;
+  const transcript = formatTranscriptForRecovery(events, { maxChars: REPLAY_MAX_CHARS, skipHidden: false });
+  if (!transcript) return null;
   return (
     "We are resuming an earlier conversation between you (Assistant) and the user, transcribed below. " +
     "Treat it as your own memory of what was said and done; the files in the workspace are in the state that conversation left them. " +

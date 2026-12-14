@@ -425,7 +425,14 @@ function Item({
     case "forked":
       return (
         <div className="marker marker-forked">
-          Forked from <a href={`#/sessions/${item.fromSessionId}`}>{item.fromTitle}</a> at snapshot #{item.snapshotOrdinal}: {forkedNote(item)}
+          Forked from <a href={`#/sessions/${item.fromSessionId}`}>{item.fromTitle}</a>
+          {item.snapshotOrdinal !== null ? ` at snapshot #${item.snapshotOrdinal}` : " (fresh Sandbox)"}: {forkedNote(item)}
+        </div>
+      );
+    case "sandbox_rebuilt":
+      return (
+        <div className="marker marker-forked">
+          Sandbox rebuilt with a fresh container: configured repositories were re-seeded and the conversation above is recovered for the Agent.
         </div>
       );
     case "mcp_changed":
@@ -504,13 +511,20 @@ export interface AgentOnScreen {
 
 function forkedNote(item: Extract<TranscriptItem, { kind: "forked" }>): string {
   const agent = item.fromProvider ? ` (${PROVIDER_LABELS[item.fromProvider]} there, another Agent here)` : "";
+  const fresh = item.snapshotOrdinal === null;
   switch (item.conversation) {
     case "continue":
-      return "same files, tools and conversation up to here; changes below stay in this Session.";
+      return fresh
+        ? `fresh container with re-seeded repositories and recovered conversation${agent}; changes below stay in this Session.`
+        : "same files, tools and conversation up to here; changes below stay in this Session.";
     case "new":
-      return `same files and tools, new conversation${agent}; changes below stay in this Session.`;
+      return fresh
+        ? `fresh container with re-seeded repositories, new conversation${agent}; changes below stay in this Session.`
+        : `same files and tools, new conversation${agent}; changes below stay in this Session.`;
     case "handoff":
-      return `same files and tools, new conversation started from the handoff below${agent}; changes below stay in this Session.`;
+      return fresh
+        ? `fresh container with re-seeded repositories, new conversation started from the handoff below${agent}; changes below stay in this Session.`
+        : `same files and tools, new conversation started from the handoff below${agent}; changes below stay in this Session.`;
   }
 }
 

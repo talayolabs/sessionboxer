@@ -23,6 +23,13 @@ const PREVIEW_CHARS = 120;
 
 /** Fork point "now": no `snapshotId` is sent and the Control Plane snapshots the running Sandbox with the fork. */
 export const FORK_NOW = "now";
+/** Fork point "fresh": `fresh: true` starts a brand-new Sandbox container, re-seeding repos and recovering the chat. */
+export const FORK_FRESH = "fresh";
+
+/** True when the Session's Sandbox container is gone (or was never created), so Resume cannot work and Rebuild / Fresh Fork are the recovery paths. */
+export function isMissingContainer(session: Session): boolean {
+  return session.status === "error" && (session.containerId === null || /container is missing|Sandbox was never created/i.test(session.error ?? ""));
+}
 
 function preview(text: string): string {
   const oneLine = text.replace(/\s+/g, " ").trim();
@@ -95,8 +102,9 @@ export function ForkDialog({
   const [draftChanged, setDraftChanged] = useState(false);
 
   const canForkNow = session.status === "idle" || session.status === "running";
-  const now = canForkNow && snapshotId === FORK_NOW;
-  const snapshot = now ? undefined : (snapshots.find((s) => s.id === snapshotId) ?? snapshots[snapshots.length - 1]);
+  const fresh = snapshotId === FORK_FRESH;
+  const now = !fresh && canForkNow && snapshotId === FORK_NOW;
+  const snapshot = fresh || now ? undefined : (snapshots.find((s) => s.id === snapshotId) ?? snapshots[snapshots.length - 1]);
   // Messages queued when the Snapshot was taken, then whatever is queued now that wasn't already there.
   const candidates = snapshot
     ? [...snapshot.queuedMessages, ...saved.map((m) => m.text).filter((t) => !snapshot.queuedMessages.includes(t))]
@@ -107,17 +115,23 @@ export function ForkDialog({
     if (first.startsWith("q") && Number(first.slice(1)) >= candidates.length) setFirst("none");
   }, [first, candidates.length]);
 
-  if (!now && !snapshot) return null;
+  if (!fresh && !now && !snapshot) return null;
 
   const sameAgent = provider === session.provider;
+  const canContinue = sameAgent || fresh;
   const originLabel = PROVIDER_LABELS[session.provider];
   const forkLabel = PROVIDER_LABELS[provider];
   const blocker = handoffBlocker(session);
 
-  // Another Agent cannot load this one's memory: a new conversation or a handoff.
+  const pickSnapshot = (next: string) => {
+    setSnapshotId(next);
+    if (next !== FORK_FRESH && !sameAgent && conversation === "continue") setConversation(blocker ? "new" : "handoff");
+  };
+
+  // Another Agent cannot load this one's memory from a snapshot: a new conversation or a handoff (a fresh Sandbox replays the transcript instead).
   const pickProvider = (p: Provider) => {
     setProvider(p);
-    if (p !== session.provider && conversation === "continue") setConversation(blocker ? "new" : "handoff");
+    if (p !== session.provider && !fresh && conversation === "continue") setConversation(blocker ? "new" : "handoff");
     // Model and options belong to a Provider; the origin's come back with it, another starts from its defaults.
     const base = draftFromSettings(session.settings);
     setDraft((d) =>
@@ -136,7 +150,7 @@ export function ForkDialog({
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     onSubmit({
-      ...(snapshot ? { snapshotId: snapshot.id } : {}),
+      ...(fresh ? { fresh: true } : snapshot ? { snapshotId: snapshot.id } : {}),
       conversation,
       ...(sameAgent ? {} : { provider }),
       ...(title.trim() ? { title: title.trim() } : {}),
@@ -149,15 +163,15 @@ export function ForkDialog({
   return (
     <Modal title={`Fork "${session.title}"`} onClose={onClose} onSubmit={submit}>
       <p className="muted">
-        A new Session with its own Sandbox started from the snapshot image: same files and installed tools, with the same
-        Agent or another one, with or without the conversation up to that point. The original Session, its Sandbox and its
-        queue are left as they are.
+        {fresh
+          ? "A new Session with a fresh Sandbox container: configured repositories are freshly cloned/copied, settings are kept, and the conversation can be recovered for the same Agent or another one. Uncommitted local files from the old container are not carried over."
+          : "A new Session with its own Sandbox started from the snapshot image: same files and installed tools, with the same Agent or another one, with or without the conversation up to that point. The original Session, its Sandbox and its queue are left as they are."}
       </p>
       <label>
         Fork point
         <Select<string>
-          value={snapshot?.id ?? FORK_NOW}
-          onChange={setSnapshotId}
+          value={fresh ? FORK_FRESH : (snapshot?.id ?? FORK_NOW)}
+          onChange={pickSnapshot}
           aria-label="Fork point"
           options={[
             ...(canForkNow ? [{ value: FORK_NOW, label: "Now \u00b7 a snapshot is taken with the fork" }] : []),
@@ -165,6 +179,7 @@ export function ForkDialog({
               value: s.id,
               label: `#${s.ordinal}${s.reason === "manual" ? " (manual)" : ""} \u00b7 ${formatTime(s.createdAt)} \u00b7 ${formatMb(s.sizeBytes)}${s.queuedMessages.length > 0 ? ` \u00b7 ${s.queuedMessages.length} queued` : ""}`,
             })),
+            { value: FORK_FRESH, label: "Fresh Sandbox \u00b7 empty container, re-clone repos & recover chat" },
           ]}
         />
       </label>
@@ -191,27 +206,34 @@ export function ForkDialog({
       )}
       <fieldset className="choice">
         <legend>Conversation</legend>
-        <label className="check" title={sameAgent ? undefined : `${forkLabel} cannot load ${originLabel}'s memory; start a new conversation or hand off.`}>
+        <label className="check" title={canContinue ? undefined : `${forkLabel} cannot load ${originLabel}'s memory; start a new conversation or hand off.`}>
           <input
             type="radio"
             name="conversation"
             checked={conversation === "continue"}
-            disabled={!sameAgent}
+            disabled={!canContinue}
             onChange={() => setConversation("continue")}
           />
-          <span className={`choice-text${sameAgent ? "" : " muted"}`}>
+          <span className={`choice-text${canContinue ? "" : " muted"}`}>
             Continue it{" "}
             <span className="muted">
-              {sameAgent
-                ? "— the chat up to the snapshot is kept, the Agent remembers it"
-                : `— only for ${originLabel}: an Agent's memory cannot be loaded into another`}
+              {fresh
+                ? `— the chat is kept and passed to ${forkLabel} as recovered context on its first message`
+                : sameAgent
+                  ? "— the chat up to the snapshot is kept, the Agent remembers it"
+                  : `— only for ${originLabel}: an Agent's memory cannot be loaded into another`}
             </span>
           </span>
         </label>
         <label className="check">
           <input type="radio" name="conversation" checked={conversation === "new"} onChange={() => setConversation("new")} />
           <span className="choice-text">
-            Start a new one <span className="muted">— empty chat, {forkLabel} starts fresh on the same files</span>
+            Start a new one{" "}
+            <span className="muted">
+              {fresh
+                ? `— empty chat, ${forkLabel} starts fresh with the configured repositories`
+                : `— empty chat, ${forkLabel} starts fresh on the same files`}
+            </span>
           </span>
         </label>
         <label className="check" title={blocker ? `The handoff can be written ${blocker}.` : undefined}>

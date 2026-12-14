@@ -56,10 +56,13 @@ export function extractHandoff(reply: string): { doc: string } | { refusal: stri
 }
 
 /** The fork's first message: the document with a preamble, followed by what the user asked the fork to do, if anything. */
-export function handoffMessage(doc: string, origin: Session, fromProvider: Provider, toProvider: Provider, snapshotOrdinal: number, userPrompt: string | undefined): string {
+export function handoffMessage(doc: string, origin: Session, fromProvider: Provider, toProvider: Provider, snapshotOrdinal: number | null, userPrompt: string | undefined): string {
   const predecessor = fromProvider === toProvider ? `a previous ${PROVIDER_LABELS[fromProvider]} session` : PROVIDER_LABELS[fromProvider];
+  const where = snapshotOrdinal !== null
+    ? `on this machine (Session "${origin.title}", forked at snapshot ${snapshotOrdinal}). The files, tools, logins and running state are exactly as your predecessor left them; its conversation is not available to you.`
+    : `in a fresh Sandbox (Session "${origin.title}", forked into a fresh container). Its configured repositories were freshly cloned/copied; uncommitted files and its conversation are not available to you.`;
   const parts = [
-    `You are taking over the work of ${predecessor} on this machine (Session "${origin.title}", forked at snapshot ${snapshotOrdinal}). The files, tools, logins and running state are exactly as your predecessor left them; its conversation is not available to you. It wrote the following handoff for you.`,
+    `You are taking over the work of ${predecessor} ${where} It wrote the following handoff for you.`,
     "",
     "---",
     "",

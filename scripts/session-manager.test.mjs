@@ -1023,3 +1023,159 @@ test("revert to the start (REVERT_TO_START): an empty ACP session on a new branc
   );
   assert.equal(h.db.listEvents(id, 0, h.db.activeScope(id)).filter((e) => e.body.type === "user_prompt").length, 1);
 });
+
+test("fresh fork recovers chat and repos from a session whose container is missing", async () => {
+  const h = makeManager(READY);
+  h.docker.containerState = "missing";
+  const origin = h.addSession({
+    id: "missing-origin",
+    title: "Lost box",
+    status: "error",
+    error: "Sandbox container is missing",
+    containerId: "gone-cid",
+    repos: [
+      {
+        id: "r1",
+        name: "repo",
+        source: { type: "git", url: "https://example.com/org/repo.git", ref: "main" },
+        status: "ready",
+        error: null,
+        git: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    ],
+  });
+  h.db.appendEvent(origin.id, { type: "user_prompt", text: "Fix the login redirect" });
+  h.db.appendEvent(origin.id, { type: "update", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Checking auth.ts now." } } });
+  h.db.appendEvent(origin.id, { type: "turn_ended", stopReason: "end_turn" });
+
+  // Snapshot + fresh together is rejected.
+  await rejectsHttp(h.manager.fork(origin.id, ForkSessionRequest.parse({ fresh: true, snapshotId: "s1" })), 400, "Choose either a snapshot or a fresh Sandbox, not both.");
+
+  // Stub provision so the fresh fork finishes without Docker.
+  const provisioned = [];
+  h.manager.provision = async (session, _env, _res, opts) => {
+    provisioned.push({ id: session.id, repos: session.repos.map((r) => ({ name: r.name, status: r.status })), image: opts?.image });
+    h.db.updateSession(session.id, { status: "idle", containerId: "fresh-cid" });
+  };
+
+  const forked = await h.manager.fork(origin.id, ForkSessionRequest.parse({ fresh: true, conversation: "continue" }));
+  await settle();
+
+  assert.deepEqual(forked.workspaceSource, {
+    type: "fork",
+    sessionId: origin.id,
+    snapshotId: null,
+    label: "Lost box (fresh Sandbox)",
+  });
+  assert.equal(provisioned.length, 1);
+  assert.equal(provisioned[0].image, undefined, "fresh fork starts from the provider image, not a snapshot");
+  assert.deepEqual(provisioned[0].repos, [{ name: "repo", status: "pending" }], "repos are reset to pending for re-cloning");
+
+  const events = h.db.listEvents(forked.id, 0, h.db.activeScope(forked.id));
+  const forkMarker = events.find((e) => e.body.type === "forked");
+  assert.ok(forkMarker);
+  assert.equal(forkMarker.body.snapshotId, null);
+  assert.equal(forkMarker.body.snapshotOrdinal, null);
+  assert.equal(events.some((e) => e.body.type === "user_prompt" && e.body.text === "Fix the login redirect"), true, "origin transcript is copied");
+
+  // First prompt receives the recovery note; second prompt does not.
+  const promptCalls = [];
+  h.manager.clients.set(forked.id, {
+    connected: true,
+    close() {},
+    async waitConnected() {
+      return true;
+    },
+    async request(method, params) {
+      if (method === DAEMON_METHODS.prompt) {
+        promptCalls.push(params);
+        h.db.appendEvent(forked.id, { type: "user_prompt", text: params.text });
+      }
+      return {};
+    },
+  });
+  await SessionManager.prototype.prompt.call(h.manager, forked.id, { text: "Continue from there" });
+  assert.equal(promptCalls.length, 1);
+  assert.match(promptCalls[0].note ?? "", /<recovered_conversation>/);
+  assert.match(promptCalls[0].note ?? "", /Fix the login redirect/);
+  assert.match(promptCalls[0].note ?? "", /Checking auth\.ts now\./);
+
+  h.db.updateSession(forked.id, { status: "idle" });
+  await SessionManager.prototype.prompt.call(h.manager, forked.id, { text: "Second turn" });
+  assert.equal(promptCalls.length, 2);
+  assert.equal(promptCalls[1].note, undefined, "recovery note is injected only on the first prompt");
+
+  // Fresh fork with conversation: "new" does not copy the transcript.
+  const freshNew = await h.manager.fork(origin.id, ForkSessionRequest.parse({ fresh: true, conversation: "new" }));
+  await settle();
+  const newEvents = h.db.listEvents(freshNew.id, 0, h.db.activeScope(freshNew.id));
+  assert.equal(newEvents.some((e) => e.body.type === "user_prompt"), false);
+});
+
+test("rebuild replaces a missing container in place, preserves chat, re-seeds repos, and injects recovery note once", async () => {
+  const h = makeManager(READY);
+  h.docker.containerState = "missing";
+  const s = h.addSession({
+    id: "rebuild-missing",
+    status: "error",
+    error: "Sandbox container is missing",
+    containerId: "gone-cid",
+    repos: [
+      {
+        id: "r1",
+        name: "app",
+        source: { type: "git", url: "https://example.com/org/app.git", ref: "main" },
+        status: "ready",
+        error: null,
+        git: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    ],
+  });
+  h.db.appendEvent(s.id, { type: "user_prompt", text: "Deploy the staging worker" });
+  h.db.appendEvent(s.id, { type: "update", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Built the image." } } });
+  h.db.appendEvent(s.id, { type: "turn_ended", stopReason: "end_turn" });
+
+  // Resume still refuses a missing container, pointing to rebuild/fork/delete.
+  await rejectsHttp(h.manager.resume(s.id), 409, "Sandbox container is missing; rebuild the container, fork the session, or delete it.");
+
+  let provisionedRepos = null;
+  h.manager.provision = async (session) => {
+    provisionedRepos = session.repos.map((r) => ({ name: r.name, status: r.status }));
+    h.db.updateSession(session.id, { status: "idle", containerId: "rebuilt-cid", error: null });
+  };
+
+  const rebuilt = await h.manager.rebuild(s.id);
+  assert.equal(rebuilt.status, "idle");
+  assert.equal(rebuilt.containerId, "rebuilt-cid");
+  assert.deepEqual(provisionedRepos, [{ name: "app", status: "pending" }]);
+
+  const events = h.db.listEvents(s.id, 0, h.db.activeScope(s.id));
+  assert.equal(events.some((e) => e.body.type === "sandbox_rebuilt" && e.body.fresh === true), true);
+  assert.equal(events.some((e) => e.body.type === "user_prompt" && e.body.text === "Deploy the staging worker"), true);
+
+  const promptCalls = [];
+  h.manager.clients.set(s.id, {
+    connected: true,
+    close() {},
+    async waitConnected() {
+      return true;
+    },
+    async request(method, params) {
+      if (method === DAEMON_METHODS.prompt) {
+        promptCalls.push(params);
+        h.db.appendEvent(s.id, { type: "user_prompt", text: params.text });
+      }
+      return {};
+    },
+  });
+  await SessionManager.prototype.prompt.call(h.manager, s.id, { text: "Now run the smoke test" });
+  assert.equal(promptCalls.length, 1);
+  assert.match(promptCalls[0].note ?? "", /<recovered_conversation>/);
+  assert.match(promptCalls[0].note ?? "", /Deploy the staging worker/);
+
+  h.db.updateSession(s.id, { status: "idle" });
+  await SessionManager.prototype.prompt.call(h.manager, s.id, { text: "Follow-up" });
+  assert.equal(promptCalls[1].note, undefined);
+});

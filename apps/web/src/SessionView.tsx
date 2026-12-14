@@ -27,7 +27,7 @@ import { type DividerRef } from "./BranchTree";
 import { COMPOSER_MAX_FRAC, COMPOSER_MIN_FRAC, type ComposerMode } from "./Composer";
 import { useDraftStore } from "./draft";
 import { isRunOpen } from "./E2e";
-import { FORK_NOW } from "./ForkDialog";
+import { FORK_FRESH, FORK_NOW, isMissingContainer } from "./ForkDialog";
 import { type ContextState } from "./context-model";
 import { Modal } from "./ui";
 import { ClaudeGatewayNotice } from "./session/ClaudeGatewayNotice";
@@ -304,9 +304,10 @@ export function SessionView({
   }, [composerHeight]);
 
   const isLive = session.status === "idle" || session.status === "running";
+  const missingContainer = isMissingContainer(session);
   const latestSnapshot = snapshots[snapshots.length - 1];
-  // A running Sandbox forks from now (a snapshot is taken with the fork); a stopped one only from an existing snapshot.
-  const defaultForkPoint = isLive ? FORK_NOW : latestSnapshot?.id;
+  // A running Sandbox forks from now; a missing container defaults to a fresh Sandbox; a stopped one to its latest snapshot or a fresh Sandbox.
+  const defaultForkPoint = isLive ? FORK_NOW : missingContainer ? FORK_FRESH : (latestSnapshot?.id ?? FORK_FRESH);
   const branchActions = {
     onRevert: (seq: number) => {
       setBranching(true);
@@ -331,7 +332,23 @@ export function SessionView({
         latestSnapshot={latestSnapshot} defaultForkPoint={defaultForkPoint}
         setForkFrom={setForkFrom} setSyncOpen={dialogs.setSyncOpen} setUsbOpen={dialogs.setUsbOpen}
         setSettingsOpen={dialogs.setSettingsOpen} setReposOpen={dialogs.setReposOpen} setCopyOpen={dialogs.setCopyOpen} />
-      {session.error && <div className="banner banner-error">{session.error}</div>}
+      {session.error && (
+        <div className={missingContainer ? "banner banner-error claude-gateway-notice" : "banner banner-error"} role="alert">
+          {missingContainer ? (
+            <div className="row">
+              <span>{session.error} — the chat and repository settings are still here.</span>
+              <button type="button" onClick={() => void run(() => api.rebuild(session.id))}>
+                Rebuild container
+              </button>
+              <button type="button" onClick={() => setForkFrom(FORK_FRESH)}>
+                Fork to new machine…
+              </button>
+            </div>
+          ) : (
+            session.error
+          )}
+        </div>
+      )}
       {session.claudeAuthFailed && <ClaudeGatewayNotice session={session} settings={settings} run={run} />}
       <SessionDialogs {...dialogs} session={session} sessions={sessions} settings={settings} onSettings={onSettings}
         models={models} options={options} allModels={allModels} allOptions={allOptions}

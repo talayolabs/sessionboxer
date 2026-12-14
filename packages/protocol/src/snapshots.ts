@@ -64,8 +64,15 @@ export type ForkConversation = z.infer<typeof ForkConversation>;
 export const HANDOFF_DOCUMENT_MAX_CHARS = 200_000;
 
 export const ForkSessionRequest = z.object({
-  /** The fork point; omitted, the Control Plane takes a manual Snapshot of the running Sandbox now and forks from it. */
+  /** The fork point; omitted (and `fresh` false), the Control Plane takes a manual Snapshot of the running Sandbox now and forks from it. */
   snapshotId: z.string().optional(),
+  /**
+   * Start the fork in a fresh Sandbox container instead of a Snapshot image: repositories are
+   * freshly cloned/copied, settings are kept, and with `conversation: "continue"` the transcript
+   * is copied and fed to the fresh Agent on its first prompt. Works even when the origin's
+   * container is missing or has no snapshots.
+   */
+  fresh: z.boolean().optional(),
   conversation: ForkConversation.default("continue"),
   /** The fork's Agent; the origin's when omitted. Another one needs `new` or `handoff` (an Agent's memory cannot be loaded into another). */
   provider: Provider.optional(),

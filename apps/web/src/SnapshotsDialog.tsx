@@ -1,4 +1,5 @@
 import { WINDOWS_NO_SNAPSHOT, type Session, type Snapshot } from "@sessionboxer/protocol";
+import { isMissingContainer } from "./ForkDialog";
 import { formatMb, formatTime } from "./format";
 import { Modal } from "./ui";
 
@@ -43,8 +44,9 @@ export function SnapshotsDialog({
   const effective = session.settings.autoSnapshot ?? globalAutoSnapshot;
   const overridden = session.settings.autoSnapshot !== null;
   const windows = session.settings.sandbox.environment === "qemu-windows";
+  const missing = isMissingContainer(session);
   const isLive = !windows && (session.status === "idle" || session.status === "running");
-  const canRebuild = !windows && (session.status === "idle" || session.status === "stopped" || session.status === "error");
+  const canRebuild = (!windows || missing) && (session.status === "idle" || session.status === "stopped" || session.status === "error");
   const rebuilding = session.status === "creating" && snapshotting;
   const list = snapshots ? [...snapshots].reverse() : [];
 
@@ -126,9 +128,11 @@ export function SnapshotsDialog({
           disabled={!canRebuild || snapshotting}
           onClick={onRebuild}
           title={
-            windows
-              ? WINDOWS_NO_SNAPSHOT
-              : "Move the Session onto a new Sandbox built from a full image of the current one's filesystem: the fix when snapshots fail with a missing content digest. Takes minutes."
+            missing
+              ? "Create a fresh Sandbox container in-place: configured repositories are re-seeded and the conversation is recovered for the Agent."
+              : windows
+                ? WINDOWS_NO_SNAPSHOT
+                : "Move the Session onto a new Sandbox built from a full image of the current one's filesystem: the fix when snapshots fail with a missing content digest. Takes minutes."
           }
         >
           {rebuilding ? "Rebuilding\u2026" : "Rebuild Sandbox"}

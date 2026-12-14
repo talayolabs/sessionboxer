@@ -163,6 +163,7 @@ import { branchTitle, type Db, type SessionPatch } from "./db.js";
 import { revertPoint, rewindCall } from "./branch-points.js";
 import { E2eVerification } from "./e2e.js";
 import { extractHandoff, handoffMessage, handoffRequestPrompt, isHiddenTurn, lastAgentMessage } from "./handoff.js";
+import { pendingRecoveryNote } from "./recovery.js";
 import { fxStateVolumeName, SNAPSHOT_REPO, type SandboxDocker } from "./docker.js";
 import { HostDirError, packHostDir, planHostDir, resolveHostDir } from "./host-dir.js";
 import { SyncBaselines, applySync, hostManifest, nextBaseline, planSync, selectEntries } from "./host-sync.js";
@@ -1333,18 +1334,19 @@ export class SessionManager {
     const origin = this.get(fromId);
     const settings = this.settings();
     const provider = req.provider ?? origin.provider;
+    const fresh = req.fresh === true;
     // A document supplied with the request (the origin's Agent wrote it itself) needs no hidden turn.
     const hiddenHandoff = req.conversation === "handoff" && req.document === undefined;
     const existing = await this.assertForkable(origin, req, provider, settings, hiddenHandoff, createdBy);
-    await this.assertForkAgent(provider, origin, existing);
+    if (!fresh) await this.assertForkAgent(provider, origin, existing);
     const dockerMode = await this.forkDockerMode(origin.settings, req.settings);
-    const snapshot = existing ?? (await this.snapshotPolicy.take(fromId, "manual"));
+    const snapshot = fresh ? null : (existing ?? (await this.snapshotPolicy.take(fromId, "manual")));
 
     const session = this.forkedSession(origin, req, provider, snapshot, settings, dockerMode, createdBy);
     const marker = this.recordFork(origin, session, snapshot, req);
     this.broadcast({ type: "session", session });
     this.broadcast({ type: "event", event: marker });
-    void this.copyBaselines(origin, session);
+    if (snapshot) void this.copyBaselines(origin, session);
     this.launchFork(origin, session, snapshot, settings, req, hiddenHandoff);
     return session;
   }
@@ -1358,10 +1360,11 @@ export class SessionManager {
     hiddenHandoff: boolean,
     createdBy: string | undefined,
   ): Promise<Snapshot | undefined> {
+    if (req.fresh && req.snapshotId !== undefined) throw new HttpError(400, "Choose either a snapshot or a fresh Sandbox, not both.");
     const existing = req.snapshotId !== undefined ? this.db.getSnapshot(origin.id, req.snapshotId) : undefined;
     if (req.snapshotId !== undefined && !existing) throw new HttpError(404, `snapshot ${req.snapshotId} not found`);
     const sameAgent = provider === origin.provider;
-    if (!sameAgent && req.conversation === "continue") {
+    if (!req.fresh && !sameAgent && req.conversation === "continue") {
       throw new HttpError(400, `${PROVIDER_LABELS[provider]} cannot continue ${PROVIDER_LABELS[origin.provider]}'s conversation; start a new one or hand off.`);
     }
     if (!providerReady(provider, settings)) {
@@ -1371,6 +1374,10 @@ export class SessionManager {
     if (req.document !== undefined && req.conversation !== "handoff") throw new HttpError(400, "A handoff document goes with conversation: handoff.");
     if (hiddenHandoff) this.assertCanWriteHandoff(origin);
     if (createdBy) this.assertChildAllowed(createdBy);
+    if (req.fresh) {
+      await this.assertEnvironmentAvailable(origin.settings.sandbox.environment);
+      return undefined;
+    }
     this.snapshotPolicy.assertSnapshottable(origin.settings.sandbox.environment);
     if (existing && !(await this.docker.imageExists(existing.imageId))) {
       throw new HttpError(409, `The image of snapshot ${existing.ordinal} is gone from Docker; delete the snapshot.`);
@@ -1428,7 +1435,7 @@ export class SessionManager {
     origin: Session,
     req: ForkSessionRequest,
     provider: Provider,
-    snapshot: Snapshot,
+    snapshot: Snapshot | null,
     settings: Settings,
     dockerMode: DockerMode,
     createdBy: string | undefined,
@@ -1437,17 +1444,29 @@ export class SessionManager {
     const now = new Date().toISOString();
     return {
       id: randomBytes(6).toString("hex"),
-      title: req.title ?? `${origin.title} (${sameAgent ? "fork" : `${PROVIDER_LABELS[provider]}, fork`} ${snapshot.ordinal})`,
+      title: req.title ?? `${origin.title} (${sameAgent ? "fork" : `${PROVIDER_LABELS[provider]}, fork`}${snapshot ? ` ${snapshot.ordinal}` : ""})`,
       provider,
       status: "creating",
-      workspaceSource: {
-        type: "fork",
-        sessionId: origin.id,
-        snapshotId: snapshot.id,
-        label: `${origin.title} @ snapshot ${snapshot.ordinal}`,
-      },
-      // The Snapshot holds the origin's directories; their records come along (fresh ids, state re-read on connect).
-      repos: origin.repos.map((r) => ({ ...r, id: randomBytes(4).toString("hex"), git: null })),
+      workspaceSource: snapshot
+        ? {
+            type: "fork",
+            sessionId: origin.id,
+            snapshotId: snapshot.id,
+            label: `${origin.title} @ snapshot ${snapshot.ordinal}`,
+          }
+        : {
+            type: "fork",
+            sessionId: origin.id,
+            snapshotId: null,
+            label: `${origin.title} (fresh Sandbox)`,
+          },
+      // Snapshot forks keep the image's directories; fresh forks re-seed every configured repository.
+      repos: origin.repos.map((r) => ({
+        ...r,
+        id: randomBytes(4).toString("hex"),
+        ...(snapshot ? {} : { status: "pending" as const, error: null }),
+        git: null,
+      })),
       settings: this.forkSettings(origin, req.settings, provider, settings, dockerMode),
       ...newSessionDefaults(now, createdBy),
       queueRunning: req.savedMessages.length > 0,
@@ -1456,18 +1475,19 @@ export class SessionManager {
     };
   }
 
-  /** Writes the fork: its row, the origin's conversation up to the Snapshot when continuing, the `forked` marker, the saved messages. */
-  private recordFork(origin: Session, session: Session, snapshot: Snapshot, req: ForkSessionRequest): SessionEvent {
+  /** Writes the fork: its row, the origin's conversation up to the Snapshot (or active branch for a fresh fork) when continuing, the `forked` marker, the saved messages. */
+  private recordFork(origin: Session, session: Session, snapshot: Snapshot | null, req: ForkSessionRequest): SessionEvent {
     this.db.insertSession(session);
     if (req.conversation === "continue") {
-      this.db.copyEvents(origin.id, session.id, snapshot.eventSeq, branchScope(origin.branches, snapshot.branchId));
+      if (snapshot) this.db.copyEvents(origin.id, session.id, snapshot.eventSeq, branchScope(origin.branches, snapshot.branchId));
+      else this.db.copyEvents(origin.id, session.id, this.db.lastEventSeq(origin.id), this.db.activeScope(origin.id));
     }
     const marker = this.db.appendEvent(session.id, {
       type: "forked",
       fromSessionId: origin.id,
       fromTitle: origin.title,
-      snapshotId: snapshot.id,
-      snapshotOrdinal: snapshot.ordinal,
+      snapshotId: snapshot?.id ?? null,
+      snapshotOrdinal: snapshot?.ordinal ?? null,
       conversation: req.conversation,
       ...(session.provider === origin.provider ? {} : { fromProvider: origin.provider }),
     });
@@ -1476,16 +1496,16 @@ export class SessionManager {
   }
 
   /** Gets the fork going in the background: a hidden handoff turn on the origin first, else the first prompt is queued and the Sandbox provisioned. */
-  private launchFork(origin: Session, session: Session, snapshot: Snapshot, settings: Settings, req: ForkSessionRequest, hiddenHandoff: boolean): void {
+  private launchFork(origin: Session, session: Session, snapshot: Snapshot | null, settings: Settings, req: ForkSessionRequest, hiddenHandoff: boolean): void {
     const { id, provider } = session;
     if (hiddenHandoff) {
-      void this.forkWithHandoff(origin, session, snapshot.imageId, snapshot.ordinal, settings, req.prompt);
+      void this.forkWithHandoff(origin, session, snapshot?.imageId, snapshot?.ordinal ?? null, settings, req.prompt);
       return;
     }
     if (req.document !== undefined) {
-      this.pendingPrompts.set(id, { text: handoffMessage(req.document, origin, origin.provider, provider, snapshot.ordinal, req.prompt), origin: "handoff" });
+      this.pendingPrompts.set(id, { text: handoffMessage(req.document, origin, origin.provider, provider, snapshot?.ordinal ?? null, req.prompt), origin: "handoff" });
     } else if (req.prompt) this.pendingPrompts.set(id, { text: req.prompt });
-    void this.provision(session, settings, snapshot.imageId, req.conversation === "new").catch((e: unknown) => {
+    void this.provision(session, settings, snapshot?.imageId, snapshot !== null && req.conversation === "new").catch((e: unknown) => {
       this.log(`provision fork ${id} failed: ${String(e)}`);
       this.setStatus(id, "error", e instanceof Error ? e.message : String(e));
     });
@@ -1508,7 +1528,7 @@ export class SessionManager {
    * or the origin going away, settles it), then the fork is provisioned with the document as its
    * pending first prompt. A failure leaves the fork in error state saying what happened.
    */
-  private async forkWithHandoff(origin: Session, fork: Session, imageId: string, snapshotOrdinal: number, settings: Settings, userPrompt: string | undefined): Promise<void> {
+  private async forkWithHandoff(origin: Session, fork: Session, imageId: string | undefined, snapshotOrdinal: number | null, settings: Settings, userPrompt: string | undefined): Promise<void> {
     let doc: string;
     try {
       const written = new Promise<{ text: string } | { error: string }>((settle) => this.handoffs.set(origin.id, { forkId: fork.id, settle }));
@@ -1529,7 +1549,7 @@ export class SessionManager {
     if (!this.db.getSession(fork.id)) return;
     this.pendingPrompts.set(fork.id, { text: handoffMessage(doc, origin, origin.provider, fork.provider, snapshotOrdinal, userPrompt), origin: "handoff" });
     try {
-      await this.provision(fork, settings, imageId, true);
+      await this.provision(fork, settings, imageId, imageId !== undefined);
     } catch (e) {
       this.log(`provision fork ${fork.id} failed: ${String(e)}`);
       this.setStatus(fork.id, "error", e instanceof Error ? e.message : String(e));
@@ -1613,8 +1633,8 @@ export class SessionManager {
     this.update(session.id, { containerId });
     if (plan) await this.injectAgent(session, containerId, plan, resolved);
     await this.startSandbox(containerId, settings);
-    // A fork's Workspace comes with its Snapshot image; only fresh Sessions seed theirs.
-    const pending = session.workspaceSource.type !== "fork" ? session.repos.filter((r) => r.status === "pending") : [];
+    // A Snapshot-backed fork's Workspace comes with its image; fresh Sessions, fresh forks and fresh rebuilds seed theirs.
+    const pending = image === undefined ? session.repos.filter((r) => r.status === "pending") : [];
     if (vms?.agentInGuest) {
       // The repositories go into the VM through the Daemon: connect first, seed, and only then let the
       // Agent start (the connect sequence and the first prompt wait for `seeding`) so it sees them.
@@ -1638,7 +1658,7 @@ export class SessionManager {
   /** The Agents the Snapshot a fork starts from recorded (the richer source than its image's labels: an Agent staged into the origin is in it). */
   private snapshotProviders(session: Session): Provider[] | null {
     const from = session.workspaceSource;
-    return from.type === "fork" ? (this.db.getSnapshot(from.sessionId, from.snapshotId)?.providers ?? null) : null;
+    return from.type === "fork" && from.snapshotId ? (this.db.getSnapshot(from.sessionId, from.snapshotId)?.providers ?? null) : null;
   }
 
   /** Stages the fork's Agent into its stopped Sandbox and records it: the image's Agents grow by one, its Snapshots keep the payload's digest, the transcript says what came in. */
@@ -1789,8 +1809,9 @@ export class SessionManager {
     const params: DaemonPromptParams = req.attachments?.length ? { text: req.text, attachments: req.attachments } : { text: req.text };
     const notes = this.promptNotes.get(id) ?? [];
     const sent = notes.length;
-    const note = this.pendingNote(id);
-    if (note !== undefined) params.note = note;
+    const recovery = pendingRecoveryNote(this.db.listEvents(id, 0, this.db.activeScope(id)), s.repos);
+    const combinedNote = [recovery, this.pendingNote(id)].filter((n): n is string => Boolean(n)).join("\n\n");
+    if (combinedNote !== "") params.note = combinedNote;
     const endedBefore = this.turnEnds.get(id) ?? 0;
     if (origin) this.promptOrigins.set(id, origin);
     try {
@@ -2171,15 +2192,14 @@ export class SessionManager {
 
   private async doRebuild(id: string): Promise<Session> {
     const s = this.get(id);
-    this.snapshotPolicy.assertSnapshottable(s.settings.sandbox.environment);
-    const old = s.containerId;
-    if (!old) throw new HttpError(409, "Session has no Sandbox to rebuild.");
     if (s.status !== "idle" && s.status !== "stopped" && s.status !== "error") {
       throw new HttpError(409, `Session is ${s.status}; wait for the turn to finish.`);
     }
-    if ((await this.docker.state(old)) === "missing") {
-      throw new HttpError(409, "Sandbox container is missing; delete the session.");
+    const old = s.containerId;
+    if (!old || (await this.docker.state(old)) === "missing") {
+      return this.doRebuildFresh(s);
     }
+    this.snapshotPolicy.assertSnapshottable(s.settings.sandbox.environment);
     const settings = this.settings();
     if (!providerReady(s.provider, settings)) {
       throw new HttpError(400, providerSetupHint(s.provider));
@@ -2236,6 +2256,32 @@ export class SessionManager {
     } finally {
       this.stopping.delete(id);
       this.broadcast({ type: "snapshotting", sessionId: id, active: false });
+    }
+  }
+
+  /** Replaces a missing Sandbox in-place with a fresh container: re-seeds repos, keeps transcript & settings, and primes the Agent on the next prompt. */
+  private async doRebuildFresh(s: Session): Promise<Session> {
+    const settings = this.settings();
+    if (!providerReady(s.provider, settings)) throw new HttpError(400, providerSetupHint(s.provider));
+    this.assertProviderRunsIn(s.provider, s.settings.sandbox.environment);
+    await this.assertEnvironmentAvailable(s.settings.sandbox.environment);
+    if (s.settings.sandbox.dockerMode !== "none") {
+      const available = await this.dockerModeAvailable();
+      if (available !== s.settings.sandbox.dockerMode) {
+        throw new HttpError(409, `This Session ran with ${s.settings.sandbox.dockerMode} Docker, which this host no longer offers.`);
+      }
+    }
+    this.disconnect(s.id);
+    const repos = s.repos.map((r) => ({ ...r, status: "pending" as const, error: null, git: null }));
+    this.update(s.id, { containerId: null, image: null, diskBytes: null, usb: null, repos });
+    this.setStatus(s.id, "creating");
+    this.appendEvent(s.id, { type: "sandbox_rebuilt", fresh: true });
+    try {
+      await this.provision(this.get(s.id), settings);
+      return this.get(s.id);
+    } catch (e) {
+      this.setStatus(s.id, "error", `Rebuild failed: ${e instanceof Error ? e.message : String(e)}`);
+      throw e;
     }
   }
 
@@ -2298,7 +2344,7 @@ export class SessionManager {
     if (!s.containerId) throw new HttpError(409, "Session has no Sandbox to resume.");
     if (s.status !== "stopped" && s.status !== "error") return s;
     if ((await this.docker.state(s.containerId)) === "missing") {
-      throw new HttpError(409, "Sandbox container is missing; delete the session.");
+      throw new HttpError(409, "Sandbox container is missing; rebuild the container, fork the session, or delete it.");
     }
     await this.startVm(id);
     await this.startSandbox(s.containerId, this.settings());

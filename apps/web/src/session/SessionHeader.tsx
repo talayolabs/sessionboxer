@@ -4,6 +4,7 @@ import { api } from "../api";
 import { DockerIcon } from "../DockerIcon";
 import { EnvironmentIcon } from "../EnvironmentIcon";
 import { Icon, type IconName } from "../Icons";
+import { isMissingContainer } from "../ForkDialog";
 import { gitIdentityNote } from "../NewSession";
 import { ProviderIcon } from "../ProviderIcon";
 import { RepoChips, ReposButton } from "../Repos";
@@ -138,7 +139,8 @@ export function SessionHeader({
     ...(session.provider === "claude-code" && !session.settings.claudeGateway ? ["Claude API gateway: off (Anthropic directly)"] : []),
     ...(settingsPending ? ["A change applies when the current turn ends"] : []),
   ].join("\n");
-  const canStop = (session.status === "idle" || session.status === "running" || session.status === "error") && session.containerId !== null;
+  const missingContainer = isMissingContainer(session);
+  const canStop = (session.status === "idle" || session.status === "running" || session.status === "error") && session.containerId !== null && !missingContainer;
   const menuItems: SessionMenuItem[] = [
     ...MENU_PANES.map(
       (p): SessionMenuItem => ({
@@ -163,14 +165,14 @@ export function SessionHeader({
       key: "fork",
       icon: "fork",
       label: "Fork\u2026",
-      title:
-        noSnapshot ??
-        (isLive
-          ? "New Session and Sandbox from this one as it is now (a snapshot is taken), or from an earlier snapshot"
+      title: isLive
+        ? "New Session and Sandbox from this one as it is now (a snapshot is taken), from an earlier snapshot, or in a fresh Sandbox"
+        : missingContainer
+          ? "Recover this chat and repository settings into a new Session with a fresh Sandbox"
           : latestSnapshot
-            ? "New Session and Sandbox from a snapshot of this one"
-            : "Start the Sandbox to fork it (there is no snapshot yet)"),
-      disabled: noSnapshot !== undefined || !defaultForkPoint,
+            ? "New Session and Sandbox from a snapshot of this one, or in a fresh Sandbox"
+            : "New Session with a fresh Sandbox recovering this chat and repository settings",
+      disabled: !defaultForkPoint,
       onPick: () => defaultForkPoint && setForkFrom(defaultForkPoint),
     },
     {
@@ -383,13 +385,20 @@ export function SessionHeader({
           Auto QA{e2eLive && <span className="count live">●</span>}
         </PaneTab>
       </div>
-      {(session.status === "stopped" || session.status === "error") && (
-        <Tip text="Start the Sandbox again; the Agent picks up its conversation">
-          <button onClick={() => void run(() => api.resume(session.id))}>
-            <Icon name="resume" /> Resume
-          </button>
-        </Tip>
-      )}
+      {(session.status === "stopped" || session.status === "error") &&
+        (missingContainer ? (
+          <Tip text="Create a fresh Sandbox container here: configured repositories are re-seeded and the chat is recovered for the Agent">
+            <button onClick={() => void run(() => api.rebuild(session.id))}>
+              <Icon name="resume" /> Rebuild
+            </button>
+          </Tip>
+        ) : (
+          <Tip text="Start the Sandbox again; the Agent picks up its conversation">
+            <button onClick={() => void run(() => api.resume(session.id))}>
+              <Icon name="resume" /> Resume
+            </button>
+          </Tip>
+        ))}
       <SessionMenu mobile={mobile} pending={settingsPending} items={menuItems} />
       </div>
       </div>

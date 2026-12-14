@@ -75,11 +75,12 @@ export type TranscriptItem =
       key: string;
       fromSessionId: string;
       fromTitle: string;
-      snapshotOrdinal: number;
+      snapshotOrdinal: number | null;
       conversation: ForkConversation;
       /** The origin's Agent, when this Session runs another one. */
       fromProvider?: Provider;
     }
+  | { kind: "sandbox_rebuilt"; key: string }
   | { kind: "mcp_changed"; key: string; servers: string[] }
   | { kind: "utilities_changed"; key: string; utilities: string[] }
   | { kind: "model_changed"; key: string; model: string; name: string }
@@ -233,6 +234,9 @@ export function buildTranscript(events: SessionEvent[], snapshots: Snapshot[] = 
           conversation: body.conversation ?? "continue",
           ...(body.fromProvider ? { fromProvider: body.fromProvider } : {}),
         });
+        break;
+      case "sandbox_rebuilt":
+        items.push({ kind: "sandbox_rebuilt", key });
         break;
       case "mcp_changed":
         items.push({ kind: "mcp_changed", key, servers: body.servers });

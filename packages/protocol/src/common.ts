@@ -272,12 +272,12 @@ export const WorkspaceSource = z.discriminatedUnion("type", [
   z.object({ type: z.literal("empty") }),
   z.object({ type: z.literal("git"), url: z.string().min(1), ref: z.string().min(1).optional() }),
   z.object({ type: z.literal("copy"), path: z.string().min(1) }),
-  /** The Sandbox started from another Session's Snapshot image (whole filesystem, not just the Workspace). */
+  /** The Sandbox started from another Session's Snapshot image, or a fresh container recovering its chat/config (`snapshotId: null`). */
   z.object({
     type: z.literal("fork"),
     sessionId: z.string(),
-    snapshotId: z.string(),
-    /** Human-readable origin, e.g. "My session @ snapshot 3", kept even if the origin is deleted. */
+    snapshotId: z.string().nullable(),
+    /** Human-readable origin, e.g. "My session @ snapshot 3" or "My session (fresh Sandbox)", kept even if the origin is deleted. */
     label: z.string(),
   }),
 ]);

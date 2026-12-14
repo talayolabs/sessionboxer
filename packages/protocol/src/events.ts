@@ -167,12 +167,14 @@ export type SessionEventBody =
       type: "forked";
       fromSessionId: string;
       fromTitle: string;
-      snapshotId: string;
-      snapshotOrdinal: number;
+      snapshotId: string | null;
+      snapshotOrdinal: number | null;
       conversation?: ForkConversation;
       /** The origin's Agent, when the fork runs another one. */
       fromProvider?: Provider;
     }
+  /** The Session's missing Sandbox was replaced in-place with a fresh container; repositories were re-seeded and the Agent recovers the transcript on its next prompt. */
+  | { type: "sandbox_rebuilt"; fresh: true }
   /** A fork's target Agent was staged into its Sandbox before the Daemon started (the Snapshot's image lacked it, ADR-0088). */
   | { type: "payload_injected"; provider: Provider; version: string; bytes: number; from: string }
   /** The Daemon restarted the Agent with a new MCP server set (names, `desktop` excluded). */

@@ -258,7 +258,7 @@ export function Sidebar({
               ) : (
                 <span className="chevron chevron-blank" />
               )}
-              <span className={cx("session-status", s.pinned && "pinned")}>
+              <span className="session-status">
                 {s.usage.limit ? (
                   <span className="usage-sign-small" title={`${PROVIDER_LABELS[s.provider]} usage limit reached: ${s.usage.limit.message}`} aria-label="usage limit reached">
                     <NoEntrySign size={11} />
@@ -266,19 +266,6 @@ export function Sidebar({
                 ) : (
                   <span className={`dot dot-${s.status}`} title={statusTitle(s.status)} />
                 )}
-                <button
-                  type="button"
-                  className="session-pin"
-                  title={s.pinned ? "Pinned to the top of its group. Click to unpin." : "Pin to the top of its group"}
-                  aria-label={s.pinned ? "Unpin" : "Pin to top"}
-                  aria-pressed={s.pinned}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void run(() => api.updateSession(s.id, { pinned: !s.pinned }));
-                  }}
-                >
-                  <Icon name="pin" size={12} />
-                </button>
               </span>
               <span className="session-title">{s.title}</span>
               <span className="session-provider">

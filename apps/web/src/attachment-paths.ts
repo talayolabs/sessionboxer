@@ -129,3 +129,24 @@ export function rawFileUrl(sessionId: string, path: string, download = false): s
 export function appFileUrl(sessionId: string, path: string, nonce?: number): string {
   return `/api/sessions/${sessionId}/fs/app?path=${encodeURIComponent(path)}${nonce ? `&v=${nonce}` : ""}`;
 }
+
+/** Standalone SPA route that opens a Workspace Markdown or Mermaid file rendered in its own tab. */
+export function docFileUrl(sessionId: string, path: string): string {
+  return `/#/sessions/${encodeURIComponent(sessionId)}/document?path=${encodeURIComponent(path)}`;
+}
+
+/** Parses `#/sessions/<id>/document?path=<rel>` when the current tab is a standalone document view. */
+export function parseDocumentHash(hash: string): { sessionId: string; path: string } | null {
+  const raw = hash.replace(/^#\/?/, "");
+  const q = raw.indexOf("?");
+  const route = q < 0 ? raw : raw.slice(0, q);
+  const m = /^sessions\/([^/]+)\/document$/.exec(route);
+  if (!m) return null;
+  const path = new URLSearchParams(q < 0 ? "" : raw.slice(q + 1)).get("path");
+  if (!path) return null;
+  try {
+    return { sessionId: decodeURIComponent(m[1]!), path };
+  } catch {
+    return null;
+  }
+}

@@ -13,7 +13,7 @@ import { join } from "node:path";
 
 const vite = await createServer({ configFile: false, root: new URL("../apps/web", import.meta.url).pathname, server: { middlewareMode: true }, appType: "custom" });
 after(() => vite.close());
-const { findAttachments, workspacePath, rawFileUrl } = await vite.ssrLoadModule("/src/attachment-paths.ts");
+const { findAttachments, workspacePath, rawFileUrl, docFileUrl, parseDocumentHash } = await vite.ssrLoadModule("/src/attachment-paths.ts");
 const { parseFileRef } = await vite.ssrLoadModule("/src/file-links.ts");
 const report = "sessionboxer/.audit-output/2026-10-01-complete/report.md";
 const skill = "sessionboxer/.devin/skills/analyzing-tool-telemetry/SKILL.md";
@@ -162,4 +162,13 @@ test("an .html file is an app attachment, not a text preview, and the Daemon ser
     await once(server, "close");
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("docFileUrl and parseDocumentHash round-trip standalone Markdown document routes", () => {
+  const url = docFileUrl("abc123", "docs/my report.md");
+  assert.equal(url, "/#/sessions/abc123/document?path=docs%2Fmy%20report.md");
+  assert.deepEqual(parseDocumentHash(url.slice(1)), { sessionId: "abc123", path: "docs/my report.md" });
+  assert.equal(parseDocumentHash("#/sessions/abc123"), null);
+  assert.equal(parseDocumentHash("#/sessions/abc123/document"), null);
+  assert.equal(parseDocumentHash("#/settings"), null);
 });

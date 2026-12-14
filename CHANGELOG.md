@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Clicking **Open** on a rendered Markdown (or Mermaid) card in chat now opens a standalone rendered Markdown view in a new browser tab (with **Reload**, **Raw**, and **Download** actions) instead of raw plain text.
+- **Desktop** pane now has a **Fullscreen** / **Exit fullscreen** button in its toolbar so you can expand the sandbox desktop to browser fullscreen and always have a visible button to exit even while noVNC captures keyboard input.
+- Sidebar session rows no longer replace the status icon with a pin button on hover; pinning remains in the right-click context menu (and session header menu).
 - Recover chat, repositories, and settings when a Sandbox container is missing: the error banner and header now offer **Rebuild container** (provisions a fresh container in place and re-clones configured repos) and **Fork to new machine…** (`fresh: true` / **Fresh Sandbox** fork point, which also works across Agents). On the first message after recovery, the fresh Agent receives the previous conversation as context so it can pick up where the old box left off. ([ADR-0092](docs/adr/0092-recover-chat-and-rebuild-missing-sandbox-containers.md))
 - Forking a Session created on an older release into another Agent works: the fork takes this release's Agent when the Snapshot's image has the same Agent ABI (Ubuntu, Node, payload layout; 1.6.0–1.8.0 all do) instead of refusing every other release, and the refusal no longer suggests snapshotting again, which never helped. ([ADR-0088](docs/adr/0088-one-sandbox-image-per-provider.md))
 - **↶ Revert to here** also works above the first message (*start of the conversation*): the new branch starts with an empty chat and an Agent that remembers nothing, in the same Sandbox.

@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { captionTrackFor, mediaKind, type PromptAttachment } from "@sessionboxer/protocol";
 import { formatBytes } from "./format";
-import { appFileUrl, rawFileUrl, type Attachment } from "./attachment-paths";
+import { appFileUrl, docFileUrl, rawFileUrl, type Attachment } from "./attachment-paths";
 import { DocumentView } from "./Document";
 import { HtmlArtifact } from "./HtmlArtifact";
 
@@ -14,6 +14,7 @@ type Probe = { state: "loading" } | { state: "ready"; bytes: number | null } | {
 export function AttachmentCard({ sessionId, attachment }: { sessionId: string; attachment: Attachment }) {
   // HTML runs from the sandboxing `fs/app` route (ADR-0078); `/fs/raw` hands it out as a download only.
   const src = attachment.kind === "html" ? appFileUrl(sessionId, attachment.path) : rawFileUrl(sessionId, attachment.path);
+  const openHref = attachment.kind === "markdown" || attachment.kind === "mermaid" ? docFileUrl(sessionId, attachment.path) : src;
   const [probe, setProbe] = useState<Probe>({ state: "loading" });
 
   // A HEAD first: it tells missing file from stopped Sandbox apart (a <video> error would not), and gives the size.
@@ -57,7 +58,7 @@ export function AttachmentCard({ sessionId, attachment }: { sessionId: string; a
         {probe.state === "ready" && probe.bytes !== null && <span className="attachment-size">{formatBytes(probe.bytes)}</span>}
         {probe.state === "error" && <span className="attachment-error">{probe.message}</span>}
         <span className="attachment-actions">
-          <a href={src} target="_blank" rel="noreferrer noopener" title="Open in a new tab">
+          <a href={openHref} target="_blank" rel="noreferrer noopener" title="Open in a new tab">
             Open
           </a>
           <a href={rawFileUrl(sessionId, attachment.path, true)} download={attachment.name} title="Download">

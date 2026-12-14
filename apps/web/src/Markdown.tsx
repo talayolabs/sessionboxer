@@ -6,8 +6,9 @@ import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
+import { mediaKind } from "@sessionboxer/protocol";
 import { AttachmentList, AttachmentSession } from "./Attachments";
-import { findAttachments, rawFileUrl, workspacePath } from "./attachment-paths";
+import { docFileUrl, findAttachments, rawFileUrl, workspacePath } from "./attachment-paths";
 import { FileLink, OpenFile } from "./FileLink";
 import { parseFileRef, refOf, rehypeFileLinks } from "./file-links";
 import { GRAMMARS } from "./highlight";
@@ -42,11 +43,16 @@ const Pre: Components["pre"] = ({ node, children, ...rest }) => {
   return source !== null ? <Mermaid code={source} /> : <pre {...rest}>{children}</pre>;
 };
 
-/** Links to Workspace files point at the Sandbox's copy; anything else is left alone. */
-function resolveHref(sessionId: string | null, href: string, base: string): string {
+/** Links to Workspace files point at the Sandbox's copy (or rendered view for Markdown/Mermaid links). */
+function resolveHref(sessionId: string | null, href: string, base: string, forLink = false): string {
   if (!sessionId) return href;
   const rel = workspacePath(href, base);
-  return rel ? rawFileUrl(sessionId, rel) : href;
+  if (!rel) return href;
+  if (forLink) {
+    const kind = mediaKind(rel);
+    if (kind === "markdown" || kind === "mermaid") return docFileUrl(sessionId, rel);
+  }
+  return rawFileUrl(sessionId, rel);
 }
 
 /**
@@ -101,7 +107,7 @@ export const Markdown = memo(function Markdown({
             const ref = openFile ? (refOf(node?.properties) ?? (href ? parseFileRef(href, base) : null)) : null;
             if (ref) return <FileLink fileRef={ref}>{children}</FileLink>;
             return (
-              <a href={href ? resolveHref(sessionId, href, base) : href} target="_blank" rel="noreferrer noopener">
+              <a href={href ? resolveHref(sessionId, href, base, true) : href} target="_blank" rel="noreferrer noopener">
                 {children}
               </a>
             );

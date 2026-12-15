@@ -450,7 +450,7 @@ li.expanded .saved-text { white-space: normal; }
 .attachment .document { padding: 10px 12px; border-top: 1px solid var(--border); max-height: 520px; overflow: auto; }
 .attachment .document.muted, .attachment .document.attachment-error { padding: 8px 12px; font-size: var(--fs-md); }
 /* Standalone rendered Markdown / Mermaid document opened in its own browser tab */
-.standalone-doc { display: flex; flex-direction: column; min-height: 100vh; background: var(--bg); color: var(--text); }
+.standalone-doc { display: flex; flex-direction: column; height: 100%; overflow: auto; background: var(--bg); color: var(--text); }
 .standalone-doc-bar { position: sticky; top: 0; z-index: 10; background: var(--panel); }
 .standalone-doc-title { font-weight: 600; color: var(--text); }
 .standalone-doc-path { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

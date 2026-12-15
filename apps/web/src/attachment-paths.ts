@@ -150,3 +150,22 @@ export function parseDocumentHash(hash: string): { sessionId: string; path: stri
     return null;
   }
 }
+
+/** Standalone SPA route that opens one Agent message (by its transcript key) rendered in its own tab. */
+export function messageUrl(sessionId: string, key: string): string {
+  return `/#/sessions/${encodeURIComponent(sessionId)}/message?key=${encodeURIComponent(key)}`;
+}
+
+/** Parses `#/sessions/<id>/message?key=<key>` when the current tab is a standalone message view. */
+export function parseMessageHash(hash: string): { sessionId: string; key: string } | null {
+  const raw = hash.replace(/^#\/?/, "");
+  const q = raw.indexOf("?");
+  const m = /^sessions\/([^/]+)\/message$/.exec(q < 0 ? raw : raw.slice(0, q));
+  const key = m ? new URLSearchParams(q < 0 ? "" : raw.slice(q + 1)).get("key") : null;
+  if (!m || !key) return null;
+  try {
+    return { sessionId: decodeURIComponent(m[1]!), key };
+  } catch {
+    return null;
+  }
+}

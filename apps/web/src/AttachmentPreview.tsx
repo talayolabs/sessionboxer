@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { mediaKind } from "@sessionboxer/protocol";
-import type { PendingAttachment } from "./attachments-pending";
 import { formatBytes } from "./format";
 import { Markdown } from "./Markdown";
 import { Mermaid } from "./Mermaid";
@@ -75,8 +74,16 @@ function useText(url: string, wanted: boolean): Loaded {
   return loaded;
 }
 
+/** What the preview needs of a file; `downloadUrl` when `url` itself does not download it. */
+export interface PreviewItem {
+  name: string;
+  size: number;
+  url: string;
+  downloadUrl?: string;
+}
+
 /** The file large enough to tell what it is: the picture, the player, the PDF in the browser's viewer, the Markdown rendered, the text as is. */
-export function AttachmentPreviewDialog<A>({ item, kind, onClose }: { item: PendingAttachment<A>; kind: PreviewKind; onClose: () => void }) {
+export function AttachmentPreviewDialog({ item, kind, onClose }: { item: PreviewItem; kind: PreviewKind; onClose: () => void }) {
   const textual = kind === "markdown" || kind === "mermaid" || kind === "text";
   const loaded = useText(item.url, textual);
   return (
@@ -88,7 +95,7 @@ export function AttachmentPreviewDialog<A>({ item, kind, onClose }: { item: Pend
             {item.name}
           </span>
           <span className="muted small-text">{formatBytes(item.size)}</span>
-          <a className="link" href={item.url} download={item.name}>
+          <a className="link" href={item.downloadUrl ?? item.url} download={item.name}>
             Download
           </a>
           <button type="button" className="link" onClick={onClose}>

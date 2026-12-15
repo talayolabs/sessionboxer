@@ -1,12 +1,26 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { captionTrackFor, mediaKind, type PromptAttachment } from "@sessionboxer/protocol";
+import { captionTrackFor } from "@sessionboxer/protocol";
 import { formatBytes } from "./format";
 import { appFileUrl, docFileUrl, rawFileUrl, type Attachment } from "./attachment-paths";
 import { DocumentView } from "./Document";
 import { HtmlArtifact } from "./HtmlArtifact";
+import { Icon } from "./Icons";
 
 /** Session whose Workspace files the chat may embed; `null` outside a Session. */
 export const AttachmentSession = createContext<string | null>(null);
+
+const COLLAPSED_KEY = "sessionboxer.collapsedAttachments";
+const COLLAPSED_MAX = 500;
+
+/** `<sessionId>:<path>` of the cards the user folded, remembered by this browser. */
+function collapsedCards(): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((k): k is string => typeof k === "string") : [];
+  } catch {
+    return [];
+  }
+}
 
 type Probe = { state: "loading" } | { state: "ready"; bytes: number | null } | { state: "error"; message: string };
 
@@ -16,6 +30,14 @@ export function AttachmentCard({ sessionId, attachment }: { sessionId: string; a
   const src = attachment.kind === "html" ? appFileUrl(sessionId, attachment.path) : rawFileUrl(sessionId, attachment.path);
   const openHref = attachment.kind === "markdown" || attachment.kind === "mermaid" ? docFileUrl(sessionId, attachment.path) : src;
   const [probe, setProbe] = useState<Probe>({ state: "loading" });
+  const collapseKey = `${sessionId}:${attachment.path}`;
+  const [collapsed, setCollapsed] = useState(() => collapsedCards().includes(collapseKey));
+  const toggle = () => {
+    const next = !collapsed;
+    setCollapsed(next);
+    const rest = collapsedCards().filter((k) => k !== collapseKey);
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify((next ? [...rest, collapseKey] : rest).slice(-COLLAPSED_MAX)));
+  };
 
   // A HEAD first: it tells missing file from stopped Sandbox apart (a <video> error would not), and gives the size.
   useEffect(() => {
@@ -50,8 +72,11 @@ export function AttachmentCard({ sessionId, attachment }: { sessionId: string; a
   }, [src]);
 
   return (
-    <figure className={`attachment attachment-${attachment.kind}`}>
+    <figure className={`attachment attachment-${attachment.kind}${collapsed ? " collapsed" : ""}`}>
       <figcaption className="attachment-head">
+        <button type="button" className="attachment-toggle" aria-expanded={!collapsed} aria-label={collapsed ? `Expand ${attachment.name}` : `Collapse ${attachment.name}`} title={collapsed ? "Expand" : "Collapse"} onClick={toggle}>
+          <Icon name={collapsed ? "chevron-right" : "chevron-down"} />
+        </button>
         <span className="attachment-name" title={attachment.path}>
           {attachment.name}
         </span>
@@ -66,7 +91,7 @@ export function AttachmentCard({ sessionId, attachment }: { sessionId: string; a
           </a>
         </span>
       </figcaption>
-      {probe.state === "ready" && <Media sessionId={sessionId} kind={attachment.kind} src={src} path={attachment.path} name={attachment.name} bytes={probe.bytes} />}
+      {probe.state === "ready" && !collapsed && <Media sessionId={sessionId} kind={attachment.kind} src={src} path={attachment.path} name={attachment.name} bytes={probe.bytes} />}
     </figure>
   );
 }
@@ -172,30 +197,6 @@ function vttSeconds(stamp: string): number | null {
 function formatTime(seconds: number): string {
   const s = Math.floor(seconds);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
-
-/** Files the user attached to a prompt: media inline, anything else as a chip with its Sandbox path. */
-export function UploadedAttachments({ attachments }: { attachments: PromptAttachment[] }) {
-  const sessionId = useContext(AttachmentSession);
-  if (!sessionId || attachments.length === 0) return null;
-  return (
-    <div className="attachments uploaded">
-      {attachments.map((a) => {
-        const kind = mediaKind(a.path);
-        return kind ? (
-          <AttachmentCard key={a.path} sessionId={sessionId} attachment={{ path: a.path, name: a.name, kind }} />
-        ) : (
-          <span key={a.path} className="attach-chip ready" title={`/workspace/${a.path} \u00b7 ${a.mimeType}`}>
-            <span className="attach-name">{a.name}</span>
-            <span className="attach-meta">{formatBytes(a.size)}</span>
-            <a className="attach-meta" href={rawFileUrl(sessionId, a.path, true)} download={a.name} title="Download">
-              Download
-            </a>
-          </span>
-        );
-      })}
-    </div>
-  );
 }
 
 /** Embeds for every Workspace media file a message mentions (no-op outside a Session). */

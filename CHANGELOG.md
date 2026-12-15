@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Files you attach to a prompt show in the sent message as the small chips of the composer (click one to preview it) instead of full-size embeds; attachment cards in the chat fold with the chevron in their header, and stay folded. ([ADR-0093](docs/adr/0093-document-reading-view-and-compact-chat-attachments.md))
+- An Agent message opens alone in a new tab (the button next to **Copy**). The standalone view of documents and messages has reading controls at the left of its top bar: three column widths, text size −/+, and three Markdown styles (Compact, Medium, Expanded); the choice is remembered. ([ADR-0093](docs/adr/0093-document-reading-view-and-compact-chat-attachments.md))
 - Clicking **Open** on a rendered Markdown (or Mermaid) card in chat now opens a standalone rendered Markdown view in a new browser tab (with **Reload**, **Raw**, and **Download** actions) instead of raw plain text.
 - **Desktop** pane now has a **Fullscreen** / **Exit fullscreen** button in its toolbar to expand the sandbox desktop to fill the entire page (press F11 for OS fullscreen), and `x11vnc` now keeps XFIXES enabled (`-cursor most`) so noVNC renders the real remote cursor shape (custom webpage cursors, I-beam, hand pointer, etc.) instead of a static arrow. (Sandbox image change: rebuild/pull the image and Stop → Resume existing sessions for the cursor change.)
 - Sidebar session rows no longer replace the status icon with a pin button on hover; pinning remains in the right-click context menu (and session header menu).

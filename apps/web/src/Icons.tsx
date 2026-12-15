@@ -23,7 +23,18 @@ export type IconName =
   | "pin"
   | "folder"
   | "folder-plus"
-  | "copy";
+  | "copy"
+  | "width-narrow"
+  | "width-wide"
+  | "width-full"
+  | "plus"
+  | "minus"
+  | "external"
+  | "chevron-down"
+  | "chevron-right"
+  | "density-compact"
+  | "density-medium"
+  | "density-expanded";
 
 /** Feather-style outline glyphs (24-unit grid, `currentColor` strokes). */
 const GLYPHS: Record<IconName, ReactNode> = {
@@ -34,6 +45,19 @@ const GLYPHS: Record<IconName, ReactNode> = {
     </>
   ),
   code: <path d="M16 18l6-6-6-6M8 6l-6 6 6 6" />,
+  // Lucide: rectangle-vertical, square, rectangle-horizontal, plus, minus, external-link, chevron-down, chevron-right.
+  "width-narrow": <rect x="6" y="2" width="12" height="20" rx="2" />,
+  "width-wide": <rect x="3" y="3" width="18" height="18" rx="2" />,
+  "width-full": <rect x="2" y="6" width="20" height="12" rx="2" />,
+  plus: <path d="M5 12h14M12 5v14" />,
+  minus: <path d="M5 12h14" />,
+  external: <path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />,
+  "chevron-down": <path d="m6 9 6 6 6-6" />,
+  "chevron-right": <path d="m9 18 6-6-6-6" />,
+  // Tabler: baseline-density-small / -medium / -large.
+  "density-compact": <path d="M4 3h16M4 9h16M4 15h16M4 21h16" />,
+  "density-medium": <path d="M4 4h16M4 12h16M4 20h16" />,
+  "density-expanded": <path d="M4 4h16M4 20h16" />,
   copy: (
     <>
       <rect x="9" y="9" width="13" height="13" rx="2" />

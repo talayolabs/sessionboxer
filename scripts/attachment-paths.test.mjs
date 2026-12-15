@@ -13,7 +13,7 @@ import { join } from "node:path";
 
 const vite = await createServer({ configFile: false, root: new URL("../apps/web", import.meta.url).pathname, server: { middlewareMode: true }, appType: "custom" });
 after(() => vite.close());
-const { findAttachments, workspacePath, rawFileUrl, docFileUrl, parseDocumentHash } = await vite.ssrLoadModule("/src/attachment-paths.ts");
+const { findAttachments, workspacePath, rawFileUrl, docFileUrl, parseDocumentHash, messageUrl, parseMessageHash } = await vite.ssrLoadModule("/src/attachment-paths.ts");
 const { parseFileRef } = await vite.ssrLoadModule("/src/file-links.ts");
 const report = "sessionboxer/.audit-output/2026-10-01-complete/report.md";
 const skill = "sessionboxer/.devin/skills/analyzing-tool-telemetry/SKILL.md";
@@ -171,4 +171,21 @@ test("docFileUrl and parseDocumentHash round-trip standalone Markdown document r
   assert.equal(parseDocumentHash("#/sessions/abc123"), null);
   assert.equal(parseDocumentHash("#/sessions/abc123/document"), null);
   assert.equal(parseDocumentHash("#/settings"), null);
+});
+
+test("messageUrl and parseMessageHash round-trip standalone Agent message routes", () => {
+  const url = messageUrl("abc123", "42");
+  assert.equal(url, "/#/sessions/abc123/message?key=42");
+  assert.deepEqual(parseMessageHash(url.slice(1)), { sessionId: "abc123", key: "42" });
+  assert.equal(parseMessageHash("#/sessions/abc123/message"), null);
+  assert.equal(parseMessageHash("#/sessions/abc123/document?path=a.md"), null);
+  assert.equal(parseDocumentHash(url.slice(1)), null);
+});
+
+test("parseDocViewPrefs keeps stored choices and falls back to the defaults", async () => {
+  const { parseDocViewPrefs, DEFAULT_DOC_VIEW } = await vite.ssrLoadModule("/src/doc-view-prefs.ts");
+  assert.deepEqual(parseDocViewPrefs(null), DEFAULT_DOC_VIEW);
+  assert.deepEqual(parseDocViewPrefs("not json"), DEFAULT_DOC_VIEW);
+  assert.deepEqual(parseDocViewPrefs('{"width":"full","density":"compact","scale":5}'), { width: "full", density: "compact", scale: 5 });
+  assert.deepEqual(parseDocViewPrefs('{"width":"huge","density":3,"scale":99}'), DEFAULT_DOC_VIEW);
 });

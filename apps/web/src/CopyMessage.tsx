@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { AttachmentSession } from "./Attachments";
+import { messageUrl } from "./attachment-paths";
 import { writeClipboard } from "./clipboard";
+import { Icon } from "./Icons";
 
 const INLINE_PROPS = ["color", "background-color", "font-weight", "font-style", "text-decoration-line"] as const;
 
@@ -41,8 +44,12 @@ function renderedHtml(root: HTMLElement): string {
 
 type Copied = "raw" | "rich" | null;
 
-/** A chat message box with Copy (the Markdown source) and Copy rich (formatted) in its corner; `footer` sits at its bottom-right (the time). */
-export function CopyableMessage({ className, text, footer, children }: { className: string; text: string; footer?: ReactNode; children: ReactNode }) {
+/**
+ * A chat message box with Copy (the Markdown source) and Copy rich (formatted) in its corner; `footer` sits at its
+ * bottom-right (the time). With `openKey` (the transcript key of an Agent message) it also opens alone in a new tab.
+ */
+export function CopyableMessage({ className, text, footer, openKey, children }: { className: string; text: string; footer?: ReactNode; openKey?: string; children: ReactNode }) {
+  const sessionId = useContext(AttachmentSession);
   const ref = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState<Copied>(null);
   const [failed, setFailed] = useState(false);
@@ -75,6 +82,11 @@ export function CopyableMessage({ className, text, footer, children }: { classNa
         <button type="button" className="small" title="Copy the message as rich text (formatting kept when pasting into documents or mail)" onClick={() => void copy("rich")}>
           {failed ? "Failed" : copied === "rich" ? "Copied" : "Copy rich"}
         </button>
+        {sessionId && openKey && (
+          <button type="button" className="small" aria-label="Open the message in a new tab" title="Open the message in a new tab" onClick={() => window.open(messageUrl(sessionId, openKey), "_blank", "noopener")}>
+            <Icon name="external" size={12} />
+          </button>
+        )}
       </div>
       {children}
       {footer}

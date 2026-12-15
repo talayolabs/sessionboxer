@@ -394,3 +394,8 @@ export function llmCallsOf(events: SessionEvent[]): LlmCall[] {
   for (const ev of events) if (ev.body.type === "llm_call") calls.push(ev.body.call);
   return calls;
 }
+
+/** The handoff request asks for `<handoff>…</handoff>`; the tags are for the Control Plane, not the reader. */
+export function stripHandoffTags(text: string): string {
+  return text.replace(/^\s*<handoff>\s*/, "").replace(/\s*<\/handoff>\s*$/, "");
+}

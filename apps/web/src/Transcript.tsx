@@ -3,7 +3,7 @@ import { PROVIDER_LABELS, REVERT_TO_START, type Branch, type E2eRunSummary, type
 import { AgentActionMarker } from "./AgentActions";
 import { BranchDivider, useBranchView, withStartDivider, type BranchActions, type BranchView } from "./BranchDividers";
 import { ApprovalCard } from "./ApprovalCard";
-import { UploadedAttachments } from "./Attachments";
+import { UploadedAttachments } from "./UploadedAttachments";
 import { formatCost, formatTokens, type Compaction, type TurnStats } from "./context-model";
 import { CopyableMessage } from "./CopyMessage";
 import { formatDuration } from "./E2e";
@@ -17,7 +17,7 @@ import { Markdown } from "./Markdown";
 import { McpAppCard } from "./McpAppCard";
 import type { Draft } from "./draft";
 import type { DividerRef } from "./BranchTree";
-import type { TranscriptItem } from "./transcript-model";
+import { stripHandoffTags, type TranscriptItem } from "./transcript-model";
 
 export interface SnapshotActions {
   onFork: (snapshot: Snapshot) => void;
@@ -361,7 +361,7 @@ function Item({
     case "agent": {
       const text = item.handoff ? stripHandoffTags(item.text) : item.text;
       return (
-        <CopyableMessage className="msg-agent" text={text} footer={<Timestamp ts={item.ts} />}>
+        <CopyableMessage className="msg-agent" text={text} openKey={item.key} footer={<Timestamp ts={item.ts} />}>
           <Markdown text={text} attachments />
         </CopyableMessage>
       );
@@ -546,11 +546,6 @@ function E2eMarker({ run, onOpen }: { run: E2eRunSummary; onOpen: () => void }) 
       {text}
     </button>
   );
-}
-
-/** The handoff request asks for `<handoff>…</handoff>`; the tags are for the Control Plane, not the reader. */
-function stripHandoffTags(text: string): string {
-  return text.replace(/^\s*<handoff>\s*/, "").replace(/\s*<\/handoff>\s*$/, "");
 }
 
 /** What the Agent produces within a turn; consecutive runs of these fold into one group. */

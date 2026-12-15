@@ -13,7 +13,7 @@ function inlineStyles(from: Element, to: HTMLElement, props: readonly string[]):
 
 /** The rendered message as standalone HTML: page chrome (file links, attachment cards) removed, the
  *  syntax colours of code blocks inlined since they come from CSS classes the target has not got. */
-function renderedHtml(root: HTMLElement): string {
+export function renderedHtml(root: HTMLElement): string {
   const clone = root.cloneNode(true) as HTMLElement;
   for (const el of clone.querySelectorAll(".attachment, .msg-copy, .msg-time")) el.remove();
   for (const el of clone.querySelectorAll(".file-link")) {

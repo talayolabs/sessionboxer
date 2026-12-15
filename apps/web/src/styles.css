@@ -222,9 +222,12 @@ li.active .provider-icon, li:hover .provider-icon { opacity: 1; }
 .attachment-error { color: var(--warn); }
 .attachment-toggle { flex: none; display: inline-flex; align-items: center; justify-content: center; margin: -4px -4px -4px -6px; padding: 4px; border: 0; background: none; color: var(--muted); }
 .attachment-toggle:hover { color: var(--text); border: 0; }
-.attachment-actions { margin-left: auto; display: flex; gap: 10px; white-space: nowrap; }
-.attachment-actions a { color: var(--accent); text-decoration: none; }
-.attachment-actions a:hover { text-decoration: underline; }
+.attachment-actions { margin-left: auto; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.attachment .attachment-actions :is(a, button) { display: inline-flex; align-items: center; justify-content: center; padding: 3px 5px; border: 0; border-radius: var(--radius); background: none; color: var(--muted); }
+.attachment .attachment-actions :is(a, button):hover, .attachment .attachment-actions button[data-state="open"] { color: var(--text); background: var(--bg); border: 0; }
+.attachment.collapsed .document { height: 0; padding: 0; border: 0; overflow: hidden; visibility: hidden; }
+.copy-note { position: fixed; transform: translateY(-50%); white-space: nowrap; pointer-events: none; }
+.doc-copy-menu { min-width: 0; }
 .attachment video, .attachment img, .attachment iframe, .attachment audio { display: block; width: 100%; background: #000; border-top: 1px solid var(--border); }
 .attachment video { max-height: 480px; }
 .attachment img { background: transparent; object-fit: contain; width: auto; max-width: 100%; max-height: 480px; }

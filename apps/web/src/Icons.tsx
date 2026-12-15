@@ -30,6 +30,7 @@ export type IconName =
   | "plus"
   | "minus"
   | "external"
+  | "download"
   | "chevron-down"
   | "chevron-right"
   | "density-compact"
@@ -45,13 +46,14 @@ const GLYPHS: Record<IconName, ReactNode> = {
     </>
   ),
   code: <path d="M16 18l6-6-6-6M8 6l-6 6 6 6" />,
-  // Lucide: rectangle-vertical, square, rectangle-horizontal, plus, minus, external-link, chevron-down, chevron-right.
+  // Lucide: rectangle-vertical, square, rectangle-horizontal, plus, minus, external-link, download, chevron-down, chevron-right.
   "width-narrow": <rect x="6" y="2" width="12" height="20" rx="2" />,
   "width-wide": <rect x="3" y="3" width="18" height="18" rx="2" />,
   "width-full": <rect x="2" y="6" width="20" height="12" rx="2" />,
   plus: <path d="M5 12h14M12 5v14" />,
   minus: <path d="M5 12h14" />,
   external: <path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />,
+  download: <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />,
   "chevron-down": <path d="m6 9 6 6 6-6" />,
   "chevron-right": <path d="m9 18 6-6-6-6" />,
   // Tabler: baseline-density-small / -medium / -large.

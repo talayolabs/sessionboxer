@@ -3,6 +3,7 @@ import { captionTrackFor } from "@sessionboxer/protocol";
 import { formatBytes } from "./format";
 import { appFileUrl, docFileUrl, rawFileUrl, type Attachment } from "./attachment-paths";
 import { DocumentView } from "./Document";
+import { DocCopyButton } from "./DocCopyButton";
 import { HtmlArtifact } from "./HtmlArtifact";
 import { Icon } from "./Icons";
 
@@ -32,6 +33,9 @@ export function AttachmentCard({ sessionId, attachment }: { sessionId: string; a
   const [probe, setProbe] = useState<Probe>({ state: "loading" });
   const collapseKey = `${sessionId}:${attachment.path}`;
   const [collapsed, setCollapsed] = useState(() => collapsedCards().includes(collapseKey));
+  const figure = useRef<HTMLElement>(null);
+  // A document stays rendered while folded: its rich-text copy is taken from the rendering.
+  const isDoc = attachment.kind === "markdown" || attachment.kind === "mermaid";
   const toggle = () => {
     const next = !collapsed;
     setCollapsed(next);
@@ -72,7 +76,7 @@ export function AttachmentCard({ sessionId, attachment }: { sessionId: string; a
   }, [src]);
 
   return (
-    <figure className={`attachment attachment-${attachment.kind}${collapsed ? " collapsed" : ""}`}>
+    <figure ref={figure} className={`attachment attachment-${attachment.kind}${collapsed ? " collapsed" : ""}`}>
       <figcaption className="attachment-head">
         <button type="button" className="attachment-toggle" aria-expanded={!collapsed} aria-label={collapsed ? `Expand ${attachment.name}` : `Collapse ${attachment.name}`} title={collapsed ? "Expand" : "Collapse"} onClick={toggle}>
           <Icon name={collapsed ? "chevron-right" : "chevron-down"} />
@@ -83,15 +87,16 @@ export function AttachmentCard({ sessionId, attachment }: { sessionId: string; a
         {probe.state === "ready" && probe.bytes !== null && <span className="attachment-size">{formatBytes(probe.bytes)}</span>}
         {probe.state === "error" && <span className="attachment-error">{probe.message}</span>}
         <span className="attachment-actions">
-          <a href={openHref} target="_blank" rel="noreferrer noopener" title="Open in a new tab">
-            Open
+          {isDoc && <DocCopyButton src={src} sourceLabel={attachment.kind === "mermaid" ? "source" : "markdown"} rendered={() => figure.current?.querySelector<HTMLElement>(".document") ?? null} />}
+          <a href={openHref} target="_blank" rel="noreferrer noopener" aria-label="Open in a new tab" title="Open in a new tab">
+            <Icon name="external" size={14} />
           </a>
-          <a href={rawFileUrl(sessionId, attachment.path, true)} download={attachment.name} title="Download">
-            Download
+          <a href={rawFileUrl(sessionId, attachment.path, true)} download={attachment.name} aria-label="Download" title="Download">
+            <Icon name="download" size={14} />
           </a>
         </span>
       </figcaption>
-      {probe.state === "ready" && !collapsed && <Media sessionId={sessionId} kind={attachment.kind} src={src} path={attachment.path} name={attachment.name} bytes={probe.bytes} />}
+      {probe.state === "ready" && (!collapsed || isDoc) && <Media sessionId={sessionId} kind={attachment.kind} src={src} path={attachment.path} name={attachment.name} bytes={probe.bytes} />}
     </figure>
   );
 }

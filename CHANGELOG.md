@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Markdown and Mermaid cards in the chat, and the document tab, have a copy button: a click copies the document as rich text and opens a menu with **Copy raw markdown**; a note confirms each copy for two seconds. **Open** and **Download** on the cards are icons.
 - Files you attach to a prompt show in the sent message as the small chips of the composer (click one to preview it) instead of full-size embeds; attachment cards in the chat fold with the chevron in their header, and stay folded. ([ADR-0093](docs/adr/0093-document-reading-view-and-compact-chat-attachments.md))
 - An Agent message opens alone in a new tab (the button next to **Copy**). The standalone view of documents and messages has reading controls at the left of its top bar: three column widths, text size −/+, and three Markdown styles (Compact, Medium, Expanded); the choice is remembered. ([ADR-0093](docs/adr/0093-document-reading-view-and-compact-chat-attachments.md))
 - Clicking **Open** on a rendered Markdown (or Mermaid) card in chat now opens a standalone rendered Markdown view in a new browser tab (with **Reload**, **Raw**, and **Download** actions) instead of raw plain text.

@@ -4,6 +4,7 @@ import { api } from "./api";
 import { AttachmentSession } from "./Attachments";
 import { dirOf, rawFileUrl } from "./attachment-paths";
 import { DOC_SCALES, loadDocViewPrefs, saveDocViewPrefs } from "./doc-view-prefs";
+import { DocCopyButton } from "./DocCopyButton";
 import { DocViewControls } from "./DocViewControls";
 import { Markdown } from "./Markdown";
 import { Mermaid } from "./Mermaid";
@@ -90,6 +91,7 @@ export function StandaloneDocument({ sessionId, path }: { sessionId: string; pat
             <button type="button" className="small" onClick={() => setReloadKey((k) => k + 1)} title="Reload from the Sandbox">
               Reload
             </button>
+            <DocCopyButton className="small" src={raw} sourceLabel={kind === "mermaid" ? "source" : "markdown"} rendered={() => document.querySelector<HTMLElement>(".standalone-doc-body .document")} />
             <a className="button small" href={raw} title="View raw file">
               Raw
             </a>

@@ -12,6 +12,52 @@ import type { Settings } from "@sessionboxer/protocol";
 /** Where the bundle is installed in a Sandbox; `update-ca-certificates` links it into the system store. */
 export const SANDBOX_CA_FILE = "/usr/local/share/ca-certificates/sessionboxer-extra.crt";
 
+const SANDBOX_FIREFOX_SYNC = "/usr/local/bin/sessionboxer-sync-firefox-certs";
+const SANDBOX_FIREFOX_POLICY = "/etc/firefox/policies/policies.json";
+const SANDBOX_FIREFOX_CERTS_DIR = "/etc/firefox/policies/certs";
+
+/**
+ * Fallback sync for Sandboxes running an image built before `sessionboxer-sync-firefox-certs` existed.
+ * Splits the PEM bundle into one file per cert (Firefox's Policies.sys.mjs pemToBase64 parses one cert
+ * per file) and writes `policies.Certificates.Install` in policies.json (or clears it when empty).
+ */
+const FIREFOX_SYNC_JS = [
+  `const fs = require("node:fs"), path = require("node:path");`,
+  `const [caFile, policyFile, certsDir] = process.argv.slice(1);`,
+  `if (!fs.existsSync(policyFile)) process.exit(0);`,
+  `const certs = fs.existsSync(caFile) ? (fs.readFileSync(caFile, "utf8").match(/-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----/g) || []).map((b) => b.trim()) : [];`,
+  `fs.rmSync(certsDir, { recursive: true, force: true });`,
+  `const doc = JSON.parse(fs.readFileSync(policyFile, "utf8"));`,
+  `if (!doc.policies || typeof doc.policies !== "object") doc.policies = {};`,
+  `if (certs.length > 0) {`,
+  `  fs.mkdirSync(certsDir, { recursive: true, mode: 0o755 });`,
+  `  doc.policies.Certificates = { Install: certs.map((p, i) => { const f = path.join(certsDir, \`extra-\${i}.crt\`); fs.writeFileSync(f, \`\${p}\\n\`, { mode: 0o644 }); return f; }) };`,
+  `} else { delete doc.policies.Certificates; }`,
+  `fs.writeFileSync(policyFile, \`\${JSON.stringify(doc, null, 2)}\\n\`, { mode: 0o644 });`,
+].join(" ");
+
+/**
+ * Command run as root inside a Sandbox right after `docker start` to activate (or drop) extra CAs
+ * in both the system trust store (`update-ca-certificates`) and Firefox's enterprise policy.
+ */
+export function activateCaCertsArgs(pem: string): string[] {
+  const syncFirefox = `if [ -x "$1" ]; then "$1" "$0" "$2" "$3"; elif [ -f "$2" ]; then node -e "$4" "$0" "$2" "$3"; fi`;
+  const script =
+    pem === ""
+      ? `[ ! -e "$0" ] || { rm -f "$0" "/etc/ssl/certs/$(basename "$0" .crt).pem" && update-ca-certificates >/dev/null; }; if [ -d "$3" ]; then ${syncFirefox}; fi`
+      : `update-ca-certificates >/dev/null && ${syncFirefox}`;
+  return [
+    "sh",
+    "-c",
+    script,
+    SANDBOX_CA_FILE,
+    SANDBOX_FIREFOX_SYNC,
+    SANDBOX_FIREFOX_POLICY,
+    SANDBOX_FIREFOX_CERTS_DIR,
+    FIREFOX_SYNC_JS,
+  ];
+}
+
 const PEM_BLOCK = /-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----/g;
 
 export interface HostCaCert {

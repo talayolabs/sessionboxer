@@ -5,7 +5,9 @@
 // from the protocol source is checked against the compiled PROVIDERS).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEV_REPOSITORY, IMAGE_REPOSITORY, ROOT, dockerfileStages, imageTarget, parseArgs, providerIds } from "./sandbox-image-targets.mjs";
 
@@ -78,4 +80,55 @@ test("--provider is consumed, everything else is forwarded to docker build", () 
   assert.deepEqual(parseArgs(["--provider=base"]), { provider: "base", forwarded: [] });
   assert.deepEqual(parseArgs([]), { provider: undefined, forwarded: [] });
   assert.throws(() => parseArgs(["--provider"]), /needs a value/);
+});
+
+test("base image installs and runs sessionboxer-sync-firefox-certs after firefox-policies.json", () => {
+  const base = stageBody("base");
+  const policyIdx = base.indexOf("COPY images/sandbox/firefox-policies.json /etc/firefox/policies/policies.json");
+  const syncCopyIdx = base.indexOf("COPY --chmod=0755 images/sandbox/sync-firefox-certs /usr/local/bin/sessionboxer-sync-firefox-certs");
+  const syncRunIdx = base.indexOf("RUN /usr/local/bin/sessionboxer-sync-firefox-certs");
+  assert.ok(policyIdx >= 0, "copies firefox-policies.json");
+  assert.ok(syncCopyIdx > policyIdx, "installs sessionboxer-sync-firefox-certs after policies.json");
+  assert.ok(syncRunIdx > syncCopyIdx, "runs sessionboxer-sync-firefox-certs at build time");
+});
+
+test("sync-firefox-certs splits multi-cert PEM bundles into Certificates.Install and clears when empty", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sbx-ff-certs-"));
+  try {
+    const syncBin = join(ROOT, "images/sandbox/sync-firefox-certs");
+    const caFile = join(dir, "sessionboxer-extra.crt");
+    const policyFile = join(dir, "policies.json");
+    const certsDir = join(dir, "certs");
+    writeFileSync(policyFile, readFileSync(join(ROOT, "images/sandbox/firefox-policies.json"), "utf8"));
+
+    // Missing CA file: preserves policies, adds no Certificates key or certs dir.
+    execFileSync(syncBin, [caFile, policyFile, certsDir]);
+    let doc = JSON.parse(readFileSync(policyFile, "utf8"));
+    assert.equal(doc.policies.DisableAppUpdate, true);
+    assert.equal("Certificates" in doc.policies, false);
+    assert.equal(existsSync(certsDir), false);
+
+    // Multi-cert PEM bundle: one file per cert in Certificates.Install.
+    const cert1 = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----";
+    const cert2 = "-----BEGIN CERTIFICATE-----\nBBBB\n-----END CERTIFICATE-----";
+    writeFileSync(caFile, `${cert1}\n${cert2}\n`);
+    execFileSync(syncBin, [caFile, policyFile, certsDir]);
+    doc = JSON.parse(readFileSync(policyFile, "utf8"));
+    assert.deepEqual(doc.policies.Certificates, {
+      Install: [join(certsDir, "extra-0.crt"), join(certsDir, "extra-1.crt")],
+    });
+    assert.equal(readFileSync(join(certsDir, "extra-0.crt"), "utf8"), `${cert1}\n`);
+    assert.equal(readFileSync(join(certsDir, "extra-1.crt"), "utf8"), `${cert2}\n`);
+    assert.equal(doc.policies.DisableAppUpdate, true);
+
+    // Removing the CA file cleans up certsDir and removes Certificates from policies.json.
+    rmSync(caFile);
+    execFileSync(syncBin, [caFile, policyFile, certsDir]);
+    doc = JSON.parse(readFileSync(policyFile, "utf8"));
+    assert.equal("Certificates" in doc.policies, false);
+    assert.equal(existsSync(certsDir), false);
+    assert.equal(doc.policies.DisableAppUpdate, true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

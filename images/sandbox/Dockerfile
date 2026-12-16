@@ -558,7 +558,11 @@ COPY --chmod=0755 images/sandbox/vibe-login /usr/local/bin/sessionboxer-vibe-log
 COPY --chmod=0755 images/sandbox/gh-as-repo-account /usr/local/bin/gh
 
 # Firefox: no first-run wizard, no update nags, no default-browser prompt.
+# Sync any build-time extra CAs into policies.json (Certificates.Install) too;
+# the Control Plane re-runs this at Sandbox start so runtime changes apply on Resume.
 COPY images/sandbox/firefox-policies.json /etc/firefox/policies/policies.json
+COPY --chmod=0755 images/sandbox/sync-firefox-certs /usr/local/bin/sessionboxer-sync-firefox-certs
+RUN /usr/local/bin/sessionboxer-sync-firefox-certs
 
 # Sandbox defaults for the VS Code workbench (settings defaults incl. AI features off, no Get
 # Started; a stylesheet hiding the Extensions activity item and the remote indicator), linked

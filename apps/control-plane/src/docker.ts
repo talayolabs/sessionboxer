@@ -6,7 +6,7 @@ import Docker from "dockerode";
 import { pack } from "tar-fs";
 import { pack as packStream } from "tar-stream";
 import { DAEMON_PORT, NOVNC_PORT, VSCODE_THEMES_EXTENSION, vscodeThemeExtensionFiles, type DockerMode, type Provider, type SandboxImageInfo, type SandboxImageSelector } from "@sessionboxer/protocol";
-import { SANDBOX_CA_FILE } from "./ca-certs.js";
+import { activateCaCertsArgs, SANDBOX_CA_FILE } from "./ca-certs.js";
 import { ROOT_DIR, SANDBOX_HOST_ALIAS, SANDBOX_NETWORK, sandboxBaseImage, sandboxImage } from "./config.js";
 import { PAYLOAD_DONOR_HELPER, ProviderPayloads } from "./provider-payload.js";
 import { LABEL_PROVIDERS, PREFLIGHT_HELPER, SandboxImages } from "./sandbox-images.js";
@@ -463,13 +463,9 @@ export class SandboxDocker {
     await this.putArchive(containerId, Readable.from([Buffer.concat(chunks)]), dirname(SANDBOX_CA_FILE));
   }
 
-  /** Runs `update-ca-certificates` in the running Sandbox, dropping a stale bundle when `pem` is empty. */
+  /** Runs `update-ca-certificates` and syncs Firefox's policy in the running Sandbox, dropping a stale bundle when `pem` is empty. */
   async activateCaCerts(containerId: string, pem: string): Promise<void> {
-    const script =
-      pem === ""
-        ? `[ ! -e "$0" ] || { rm -f "$0" "/etc/ssl/certs/$(basename "$0" .crt).pem" && update-ca-certificates >/dev/null; }`
-        : `update-ca-certificates >/dev/null`;
-    await this.exec(containerId, ["sh", "-c", script, SANDBOX_CA_FILE], "/", "root");
+    await this.exec(containerId, activateCaCertsArgs(pem), "/", "root");
   }
 
   async start(containerId: string): Promise<void> {

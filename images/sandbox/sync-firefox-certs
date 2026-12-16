@@ -1,0 +1,39 @@
+#!/usr/bin/env node
+// sessionboxer-sync-firefox-certs [caFile] [policyFile] [certsDir]
+// Keeps Firefox's enterprise policy (/etc/firefox/policies/policies.json) in sync
+// with /usr/local/share/ca-certificates/sessionboxer-extra.crt so Firefox trusts the
+// same extra CAs as the system store across profile resets, Stop/Resume and rebuilds.
+// Each certificate is written to its own PEM file because Firefox's Policies.sys.mjs
+// pemToBase64() only parses one certificate per file in Certificates.Install.
+"use strict";
+const fs = require("node:fs");
+const path = require("node:path");
+
+const caFile = process.argv[2] || "/usr/local/share/ca-certificates/sessionboxer-extra.crt";
+const policyFile = process.argv[3] || "/etc/firefox/policies/policies.json";
+const certsDir = process.argv[4] || "/etc/firefox/policies/certs";
+
+if (!fs.existsSync(policyFile)) process.exit(0);
+
+const PEM_BLOCK = /-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----/g;
+const certs = fs.existsSync(caFile)
+  ? (fs.readFileSync(caFile, "utf8").match(PEM_BLOCK) || []).map((b) => b.trim())
+  : [];
+
+fs.rmSync(certsDir, { recursive: true, force: true });
+const doc = JSON.parse(fs.readFileSync(policyFile, "utf8"));
+if (!doc.policies || typeof doc.policies !== "object") doc.policies = {};
+
+if (certs.length > 0) {
+  fs.mkdirSync(certsDir, { recursive: true, mode: 0o755 });
+  const install = certs.map((pem, i) => {
+    const file = path.join(certsDir, `extra-${i}.crt`);
+    fs.writeFileSync(file, `${pem}\n`, { mode: 0o644 });
+    return file;
+  });
+  doc.policies.Certificates = { Install: install };
+} else {
+  delete doc.policies.Certificates;
+}
+
+fs.writeFileSync(policyFile, `${JSON.stringify(doc, null, 2)}\n`, { mode: 0o644 });

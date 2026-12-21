@@ -1,19 +1,21 @@
 # Changelog
 
-## Unreleased
+## 1.9.0 — 2026-12-21
 
-- Extra CA certificates (host proxy roots and **Settings → Environment → TLS certificates**) are now also installed into Firefox's enterprise policy (`/etc/firefox/policies/policies.json` `Certificates.Install`, split one certificate per file under `/etc/firefox/policies/certs/`) at both image build time and Sandbox start, so Desktop Firefox trusts them across profile resets, Stop → Resume, and rebuilds. ([ADR-0015](docs/adr/0015-host-extra-ca-certificates-copied-into-sandboxes.md))
-- Markdown and Mermaid cards in the chat, and the document tab, have a copy button: a click copies the document as rich text and opens a menu with **Copy raw markdown**; a note confirms each copy for two seconds. **Open** and **Download** on the cards are icons.
-- Files you attach to a prompt show in the sent message as the small chips of the composer (click one to preview it) instead of full-size embeds; attachment cards in the chat fold with the chevron in their header, and stay folded. ([ADR-0093](docs/adr/0093-document-reading-view-and-compact-chat-attachments.md))
-- An Agent message opens alone in a new tab (the button next to **Copy**). The standalone view of documents and messages has reading controls at the left of its top bar: three column widths, text size −/+, and three Markdown styles (Compact, Medium, Expanded); the choice is remembered. ([ADR-0093](docs/adr/0093-document-reading-view-and-compact-chat-attachments.md))
-- Clicking **Open** on a rendered Markdown (or Mermaid) card in chat now opens a standalone rendered Markdown view in a new browser tab (with **Reload**, **Raw**, and **Download** actions) instead of raw plain text.
-- **Desktop** pane now has a **Fullscreen** / **Exit fullscreen** button in its toolbar to expand the sandbox desktop to fill the entire page (press F11 for OS fullscreen), and `x11vnc` now keeps XFIXES enabled (`-cursor most`) so noVNC renders the real remote cursor shape (custom webpage cursors, I-beam, hand pointer, etc.) instead of a static arrow. (Sandbox image change: rebuild/pull the image and Stop → Resume existing sessions for the cursor change.)
-- Sidebar session rows no longer replace the status icon with a pin button on hover; pinning remains in the right-click context menu (and session header menu).
-- Recover chat, repositories, and settings when a Sandbox container is missing: the error banner and header now offer **Rebuild container** (provisions a fresh container in place and re-clones configured repos) and **Fork to new machine…** (`fresh: true` / **Fresh Sandbox** fork point, which also works across Agents). On the first message after recovery, the fresh Agent receives the previous conversation as context so it can pick up where the old box left off. ([ADR-0092](docs/adr/0092-recover-chat-and-rebuild-missing-sandbox-containers.md))
-- Forking a Session created on an older release into another Agent works: the fork takes this release's Agent when the Snapshot's image has the same Agent ABI (Ubuntu, Node, payload layout; 1.6.0–1.8.0 all do) instead of refusing every other release, and the refusal no longer suggests snapshotting again, which never helped. ([ADR-0088](docs/adr/0088-one-sandbox-image-per-provider.md))
-- **↶ Revert to here** also works above the first message (*start of the conversation*): the new branch starts with an empty chat and an Agent that remembers nothing, in the same Sandbox.
-- Claude Code no longer leaves a prompt stuck on *running* when it was sent while the Agent was handling a finished background command on its own: `claude-agent-acp` 0.102.0 (was 0.77.0). The Sandbox image changed: Stop → Resume; macOS bases show **Reprovision**, Windows bases pick it up on their next provisioning.
-- Sandbox: Devin CLI 3000.14.30821. `npm run build:image` failed with `curl: (22) ... 403` because Devin took the 3000.10.27 installer down; macOS bases show **Reprovision**, Windows bases pick it up on their next provisioning.
+Install: `npx sessionboxer@1.9.0 serve`, the installers on the release, `docker compose up`, or
+`curl -fsSL https://sessionboxer.talayolabs.com/install.sh | sh`. The Sandbox image changed:
+Stop → Resume existing sessions.
+
+- Extra CA certificates are also installed into Sandbox Firefox via enterprise policy. ([ef2f5a8](https://github.com/talayolabs/sessionboxer/commit/ef2f5a8))
+- Markdown/Mermaid cards and agent messages open in a standalone reading view with width, size and style controls, plus rich-text and raw-Markdown copy. ([be78988](https://github.com/talayolabs/sessionboxer/commit/be78988))
+- Sent prompt attachments render as compact chips and chat attachment cards stay folded. ([882ab93](https://github.com/talayolabs/sessionboxer/commit/882ab93))
+- **Desktop** pane adds a page-filling **Fullscreen** button and `x11vnc` forwards real remote X11 cursors. ([868371c](https://github.com/talayolabs/sessionboxer/commit/868371c))
+- Sidebar session rows no longer swap the status icon for a pin button on hover. ([8eda12c](https://github.com/talayolabs/sessionboxer/commit/8eda12c))
+- Recover missing Sandbox containers with **Rebuild container** or **Fork to new machine…**, passing chat context to the fresh agent. ([1fa7b00](https://github.com/talayolabs/sessionboxer/commit/1fa7b00))
+- Forking an older-release Session into another agent checks Agent ABI instead of exact release. ([245c3ee](https://github.com/talayolabs/sessionboxer/commit/245c3ee))
+- **↶ Revert to here** works above the first message to start an empty-context branch in the same Sandbox. ([b835f62](https://github.com/talayolabs/sessionboxer/commit/b835f62))
+- Fix: Claude Code no longer gets stuck on *running* when a prompt overlaps a background-command notification (`claude-agent-acp` 0.102.0). ([4d7da9f](https://github.com/talayolabs/sessionboxer/commit/4d7da9f))
+- Fix: Sandbox Devin CLI bumped to 3000.14.30821 (the 3000.10.27 installer was removed). ([a75171c](https://github.com/talayolabs/sessionboxer/commit/a75171c))
 
 ## 1.8.0 — 2026-11-02
 

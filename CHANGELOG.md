@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.1 — 2026-12-22
+
+Install: `npx sessionboxer@1.9.1 serve`, the installers on the release, `docker compose up`, or
+`curl -fsSL https://sessionboxer.talayolabs.com/install.sh | sh`. The Sandbox image changed:
+Stop → Resume existing sessions.
+
+- Fix: Claude Code bumped to `2.1.355` and `claude-agent-acp` to `0.119.1` (`claude-agent-sdk` `0.3.355`) so `claude-opus-5-6` gets its 1M context window instead of capping at 200k; macOS bases show **Reprovision**, Windows bases pick it up on their next provisioning. ([ac816f4](https://github.com/talayolabs/sessionboxer/commit/ac816f4))
+
 ## 1.9.0 — 2026-12-21
 
 Install: `npx sessionboxer@1.9.0 serve`, the installers on the release, `docker compose up`, or

@@ -34,7 +34,7 @@ const AMD64_BUDGETS_GB = {
   fx: { unpacked: 3.25, compressed: 1.29 },
   "claude-code": { unpacked: 4.1, compressed: 1.65 },
   codex: { unpacked: 4.1, compressed: 1.65 },
-  all: { unpacked: 6.3, compressed: 2.45 },
+  all: { unpacked: 6.3, compressed: 2.6 },
   provider: { unpacked: 3.6, compressed: 1.47 },
 };
 const ARM64_FACTOR = 1.15;

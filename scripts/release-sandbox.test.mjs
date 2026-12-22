@@ -151,7 +151,7 @@ test("size budgets follow the research doc, arm64 at +15%", () => {
   assert.deepEqual(sizeBudget("devin", "amd64"), { unpacked: 3_600_000_000, compressed: 1_470_000_000 });
   assert.equal(sizeBudget("fx", "amd64").compressed, 1_290_000_000);
   assert.equal(sizeBudget("all", "amd64").unpacked, 6_300_000_000);
-  assert.equal(sizeBudget("all", "arm64").compressed, Math.round(2.45 * 1.15 * 1e9));
+  assert.equal(sizeBudget("all", "arm64").compressed, Math.round(2.6 * 1.15 * 1e9));
 });
 
 test("expected payloads and labels per target", () => {

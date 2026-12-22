@@ -397,8 +397,8 @@ test("prepare: pulls the donor once, checks it is this release's image with the 
   await docker.finish(codexImage);
   assert.deepEqual(await preparing, { ...need, env: { CODEX_HOME: "/opt/sessionboxer/providers/codex/home" } });
 
-  const stale = fakeDocker({ local: [codexImage], labels: { [codexImage]: { ...RUNTIME, "io.sessionboxer.runtime": "1.9.0", "io.sessionboxer.providers": "codex" } } });
-  await assert.rejects(new ProviderPayloads(stale, new SandboxImages(stale, noLog), noLog).prepare(need), new RegExp(`is Sessionboxer 1.9.0's image; this Control Plane is ${V}`));
+  const stale = fakeDocker({ local: [codexImage], labels: { [codexImage]: { ...RUNTIME, "io.sessionboxer.runtime": "0.0.1", "io.sessionboxer.providers": "codex" } } });
+  await assert.rejects(new ProviderPayloads(stale, new SandboxImages(stale, noLog), noLog).prepare(need), new RegExp(`is Sessionboxer 0.0.1's image; this Control Plane is ${V}`));
   const offline = fakeDocker();
   const failing = assert.rejects(new ProviderPayloads(offline, new SandboxImages(offline, noLog), noLog).prepare(need), /Codex cannot be added to the fork: cannot pull .*no route to host \(or build it here: `npm run build:image -- --provider codex`\)/);
   await tick();
